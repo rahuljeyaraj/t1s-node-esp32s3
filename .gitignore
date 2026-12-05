@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Rahul Jeyaraj
+# SPDX-License-Identifier: Apache-2.0
+
+# Local editor workspace files
+*.code-workspace
+.vscode/
+
+# PlatformIO build output
+/.pio/
+
+# Components downloaded at build time (versions in dependencies.lock)
+/managed_components/
+
+# The full ESP-IDF configuration, generated from sdkconfig.defaults and
+# the settings menu
+/sdkconfig.*
+!/sdkconfig.defaults

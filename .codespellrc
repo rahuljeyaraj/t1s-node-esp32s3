@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Rahul Jeyaraj
+# SPDX-License-Identifier: Apache-2.0
+#
+# codespell settings, read by local runs and by CI.
+
+[codespell]
+# Licence texts are kept exactly as published. The others are generated.
+skip = ./LICENSE,./LICENSES,./.pio,./managed_components,./dependencies.lock
+# Names, not typos: FreeBSD's <sys/systm.h> in .clang-format, and DOUT,
+# the WS2812 data out pin.
+ignore-words-list = systm,dout
