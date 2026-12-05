@@ -1,0 +1,128 @@
+# SPDX-FileCopyrightText: 2026 Rahul Jeyaraj
+# SPDX-License-Identifier: Apache-2.0
+#
+# The node's settings, shown by "pio run -t menuconfig". The defaults
+# match the wiring in README.md.
+
+menu "T1S node"
+
+menu "Pins"
+
+config NODE_PIN_SPI_SCLK
+	int "SPI SCLK to the Click (XIAO D8)"
+	range 0 48
+	default 7
+
+config NODE_PIN_SPI_MISO
+	int "SPI MISO, the Click's SDO (XIAO D9)"
+	range 0 48
+	default 8
+
+config NODE_PIN_SPI_MOSI
+	int "SPI MOSI, the Click's SDI (XIAO D10)"
+	range 0 48
+	default 9
+
+config NODE_PIN_SPI_CS
+	int "Click chip select (XIAO D3)"
+	range 0 48
+	default 4
+
+config NODE_PIN_INT
+	int "Click interrupt, active low (XIAO D1)"
+	range 0 48
+	default 2
+
+config NODE_PIN_RST
+	int "Click reset, active low (XIAO D0)"
+	range 0 48
+	default 1
+
+config NODE_PIN_PIXELS
+	int "WS2812 chain data in (XIAO D2)"
+	range 0 48
+	default 3
+
+endmenu
+
+menu "10BASE-T1S"
+
+config NODE_SPI_HZ
+	int "SPI clock in Hz"
+	range 1000000 25000000
+	default 20000000
+	help
+	  The LAN8650/1 takes at most 25 MHz.
+
+config NODE_CS_SETUP_US
+	int "Chip select set-up time in microseconds"
+	range 0 100
+	default 1
+	help
+	  The time from chip select going low to the first clock edge.
+	  See "Chip select" in README.md.
+
+config NODE_MAC
+	string "MAC address of the node"
+	default "02:00:00:00:00:0a"
+	help
+	  The MAC-PHY has no address of its own. The default is a locally
+	  administered one. Every node on the bus needs its own.
+
+config NODE_IP
+	string "IPv4 address of the node"
+	default "192.0.2.10"
+	help
+	  A static address. There is no DHCP server on the bus.
+
+config NODE_NETMASK
+	string "IPv4 netmask"
+	default "255.255.255.0"
+
+config NODE_PLCA_ID
+	int "PLCA node ID, 0 coordinator, 255 PLCA off"
+	range 0 255
+	default 2
+	help
+	  Every node on the bus needs its own ID. Exactly one node is the
+	  coordinator, ID 0. The others are followers with IDs below the
+	  coordinator's node count.
+
+config NODE_PLCA_COUNT
+	int "PLCA node count (coordinator only)"
+	range 1 255
+	default 8
+
+config NODE_PLCA_TO
+	int "PLCA transmit opportunity timer, in bit times"
+	range 1 255
+	default 32
+	help
+	  Must be the same on every node of the bus.
+
+endmenu
+
+menu "Pixels"
+
+config NODE_PX_RING
+	int "Pixels in the ring, first in the chain"
+	range 0 256
+	default 8
+
+config NODE_PX_GRID
+	int "Pixels in the grid, after the ring"
+	range 0 256
+	default 64
+
+config NODE_PX_LEVEL
+	int "Brightest channel value, 1 to 255"
+	range 1 255
+	default 32
+	help
+	  Every colour is scaled so that no channel goes above this value.
+	  It keeps the current low enough for the XIAO's USB power. Raise
+	  it only with a separate 5 V supply for the pixels.
+
+endmenu
+
+endmenu

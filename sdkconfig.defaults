@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Rahul Jeyaraj
+# SPDX-License-Identifier: Apache-2.0
+#
+# ESP-IDF settings the node changes from their defaults. The node's own
+# settings are in src/Kconfig.projbuild.
+
+# The XIAO ESP32S3 has 8 MB of flash.
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+
+# Millisecond ticks, so that short delays are not rounded down to zero.
+CONFIG_FREERTOS_HZ=1000
+
+# The log goes to the XIAO's USB port.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# The MAC-PHY on SPI.
+CONFIG_ETH_USE_SPI_ETHERNET=y
