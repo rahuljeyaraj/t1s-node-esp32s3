@@ -1,0 +1,40 @@
+<!--
+SPDX-FileCopyrightText: 2026 Rahul Jeyaraj
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Security policy
+
+## Reporting a vulnerability
+
+Please do not report security problems in public issues, pull requests
+or discussions.
+
+Report them privately through GitHub:
+[Report a vulnerability](https://github.com/rahuljeyaraj/t1s-node-esp32s3/security/advisories/new)
+(Security tab, "Report a vulnerability").
+
+Please include:
+
+- the firmware version or commit,
+- the board, the 10BASE-T1S board and the other nodes on the bus,
+- what an attacker can do and how, with steps or a proof of concept,
+- whether the problem is already known to anyone else.
+
+## What happens next
+
+- You get a first reply within 14 days.
+- We agree on the facts, then work on a fix in a private fork.
+- When the fix is released, a GitHub security advisory describes the
+  problem, and the changelog lists it under Security. You are credited
+  unless you prefer not to be.
+
+## Supported versions
+
+Security fixes go into the latest release only.
+
+## Out of scope
+
+Problems in ESP-IDF, Espressif's components or other software this
+project does not maintain belong with their vendors. If such a problem
+affects this firmware, you may still tell us, so we can add a workaround.
