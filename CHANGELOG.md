@@ -1,0 +1,28 @@
+<!--
+SPDX-FileCopyrightText: 2026 Rahul Jeyaraj
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+The first release.
+
+### Added
+
+- Firmware for a Seeed Studio XIAO ESP32S3 with a Two-Wire ETH Click
+  (LAN8651) and a WS2812 chain of a ring and a grid.
+- The node joins a 10BASE-T1S bus with PLCA, as a follower or as the
+  coordinator, with a static IPv4 address, so other nodes can ping it.
+- The pixel chain shows red, green and blue at start-up as a self-test.
+  Then the ring shows the link: green when up, red when down, amber
+  when the interface did not start.
+- Settings for the pins, the SPI clock, the chip select set-up time,
+  the MAC and IPv4 addresses, PLCA, the pixel counts and the brightest
+  channel value, in the menu "T1S node".
