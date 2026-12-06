@@ -14,6 +14,9 @@
  * chain pattern (the first pixel white, the rest of the first row red,
  * the first pixel of the second row green) reads it off directly.
  *
+ * Every turn of the picture is a layout too. grid_rotate() finds the
+ * layout that shows the picture turned by quarter turns.
+ *
  * Plain C99, shared by the firmware and the host tests. The same file is
  * in can-node-rp2350 and t1s-node-esp32s3.
  */
@@ -54,6 +57,8 @@ const char *grid_corner_name(struct grid_layout l);
 const char *grid_way_name(struct grid_layout l);
 uint8_t grid_pack(struct grid_layout l);
 bool grid_unpack(uint8_t v, struct grid_layout *l);
+bool grid_rotate(unsigned size, struct grid_layout l, unsigned turns,
+    struct grid_layout *turned);
 
 #ifdef __cplusplus
 }

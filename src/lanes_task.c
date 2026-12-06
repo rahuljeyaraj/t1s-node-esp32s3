@@ -60,9 +60,13 @@ static const struct rgb px_red = { 255, 0, 0 };
 static const struct rgb px_green = { 0, 255, 0 };
 static const struct rgb px_blue = { 0, 0, 255 };
 
-/* One thing for the task: a frame from the bus, or a pattern to show. */
+/*
+ * One thing for the task: a frame from the bus, a pattern to show, or a
+ * new layout to draw the grid with.
+ */
 struct item {
 	bool is_frame;
+	bool same_show; /* draw again what is shown */
 	enum lanes_show show;
 	struct frame f;
 };
@@ -270,7 +274,8 @@ lanes_task(void *arg)
 		if (got && it.is_frame)
 			lanes_rx(&lanes, now, &it.f);
 		else if (got) {
-			showing = it.show;
+			if (!it.same_show)
+				showing = it.show;
 			redraw = true;
 		}
 		lanes_tick(&lanes, now);
@@ -362,17 +367,25 @@ lanes_task_start(void)
 	return (ESP_OK);
 }
 
-/* Shows the lanes or a pattern on the grid. Called from any task. */
-void
-lanes_task_show(enum lanes_show what)
+/* Asks the task to draw the grid: what, or what it shows if same. */
+static void
+draw_later(bool same, enum lanes_show what)
 {
 	struct item it;
 
 	if (queue == NULL)
 		return;
 	memset(&it, 0, sizeof(it));
+	it.same_show = same;
 	it.show = what;
 	(void)xQueueSend(queue, &it, portMAX_DELAY);
+}
+
+/* Shows the lanes or a pattern on the grid. Called from any task. */
+void
+lanes_task_show(enum lanes_show what)
+{
+	draw_later(false, what);
 }
 
 /* The grid's layout in use. Called from any task. */
@@ -390,8 +403,9 @@ lanes_task_layout(void)
 }
 
 /*
- * Uses the layout l from now on and stores it in NVS. Called from any
- * task. Returns ESP_OK or the NVS error; the layout is used either way.
+ * Uses the layout l from now on, draws what the grid shows with it, and
+ * stores it in NVS. Called from any task. Returns ESP_OK or the NVS
+ * error; the layout is used either way.
  */
 esp_err_t
 lanes_task_set_layout(struct grid_layout l)
@@ -404,6 +418,7 @@ lanes_task_set_layout(struct grid_layout l)
 	layout = l;
 	if (lock != NULL)
 		xSemaphoreGive(lock);
+	draw_later(true, LANES_SHOW_LANES);
 	err = nvs_open(NVS_SPACE, NVS_READWRITE, &h);
 	if (err != ESP_OK)
 		return (err);

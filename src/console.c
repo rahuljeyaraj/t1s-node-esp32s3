@@ -21,6 +21,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "grid.h"
+#include "lanes.h"
 #include "lanes_task.h"
 #include "sdkconfig.h"
 #include "t1s.h"
@@ -79,9 +80,52 @@ grid_print(const char *what, struct grid_layout l)
 }
 
 /*
+ * grid rot [ccw | 180]
+ *
+ * Turns the picture a quarter turn clockwise, a quarter turn the other
+ * way or a half turn, as the viewer sees it. The new layout is kept, and
+ * the grid shows what it showed, turned.
+ */
+static int
+cmd_grid_rot(int argc, char **argv)
+{
+	struct grid_layout l;
+	unsigned turns;
+	esp_err_t err;
+
+	turns = 0;
+	if (argc == 2)
+		turns = 1;
+	else if (argc == 3 && strcmp(argv[2], "180") == 0)
+		turns = 2;
+	else if (argc == 3 && strcmp(argv[2], "ccw") == 0)
+		turns = 3;
+	if (turns == 0) {
+		printf(
+		    "grid: rot turns the picture clockwise, rot ccw the other "
+		    "way and rot 180 half round\n");
+		return (1);
+	}
+	if (!grid_rotate(LANES_GRID, lanes_task_layout(), turns, &l)) {
+		printf("grid: no layout shows that turn\n");
+		return (1);
+	}
+	err = lanes_task_set_layout(l);
+	grid_print("layout set to", l);
+	if (err != ESP_OK) {
+		printf("grid: not kept for the next start: %s\n",
+		    esp_err_to_name(err));
+		return (1);
+	}
+	return (0);
+}
+
+/*
  * grid               the chain pattern, and how to read it
  * grid <corner> <way> [serp]
  *                    sets the layout, keeps it, and shows the check
+ * grid rot [ccw | 180]
+ *                    turns the picture and keeps the layout
  * grid check         the check pattern with the layout in use
  * grid off           the lanes again
  */
@@ -91,6 +135,8 @@ cmd_grid(int argc, char **argv)
 	struct grid_layout l;
 	esp_err_t err;
 
+	if (argc >= 2 && strcmp(argv[1], "rot") == 0)
+		return (cmd_grid_rot(argc, argv));
 	if (argc == 1) {
 		lanes_task_show(LANES_SHOW_CHAIN);
 		grid_print("layout in use:", lanes_task_layout());
@@ -232,11 +278,15 @@ static const esp_console_cmd_t cmds[] = {
 	},
 	{
 	    .command = "grid",
-	    .hint = "[check | off | <tl|tr|bl|br> <right|left|up|down> [serp]]",
-	    .help = "Show the grid's chain pattern, or set the grid's layout "
-		    "and keep it: the corner of the chain's first pixel, the "
-		    "way its first row runs, and serp if every second row runs "
-		    "back. check shows the layout in use, off the lanes again",
+	    .hint = "[check | off | rot [ccw | 180] | <tl|tr|bl|br> "
+		    "<right|left|up|down> [serp]]",
+	    .help =
+		"Show the grid's chain pattern, or set the grid's layout "
+		"and keep it: the corner of the chain's first pixel, the "
+		"way its first row runs, and serp if every second row runs "
+		"back. rot turns the picture a quarter turn clockwise, rot "
+		"ccw the other way and rot 180 half round, and keeps the "
+		"layout. check shows the layout in use, off the lanes again",
 	    .func = cmd_grid,
 	},
 	{

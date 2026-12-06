@@ -116,3 +116,44 @@ grid_unpack(uint8_t v, struct grid_layout *l)
 	l->serpentine = (v & PACK_SERPENTINE) != 0;
 	return (true);
 }
+
+/*
+ * Finds the layout that shows the picture turned clockwise by turns
+ * quarter turns, as the viewer sees it. After one quarter turn, the
+ * pixel drawn at column x and row y lands where l showed the pixel at
+ * column size - 1 - y and row x. Every turn of a layout is one of the
+ * sixteen, so the search tries them all. Returns false, leaving *turned
+ * alone, if none fits.
+ */
+bool
+grid_rotate(unsigned size, struct grid_layout l, unsigned turns,
+    struct grid_layout *turned)
+{
+	struct grid_layout c;
+	unsigned x0, y0, t;
+	bool fits;
+
+	for (unsigned v = 0; v <= PACK_MAX; v++) {
+		(void)grid_unpack((uint8_t)v, &c);
+		fits = true;
+		for (unsigned y = 0; fits && y < size; y++) {
+			for (unsigned x = 0; fits && x < size; x++) {
+				/* c must put x, y where l put x0, y0. */
+				x0 = x;
+				y0 = y;
+				for (unsigned i = 0; i < turns % 4; i++) {
+					t = x0;
+					x0 = size - 1 - y0;
+					y0 = t;
+				}
+				fits = grid_index(size, x, y, c) ==
+				    grid_index(size, x0, y0, l);
+			}
+		}
+		if (fits) {
+			*turned = c;
+			return (true);
+		}
+	}
+	return (false);
+}

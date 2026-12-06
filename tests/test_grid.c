@@ -159,6 +159,144 @@ test_names_and_pack(void)
 	CHECK(grid_pack(GRID_LAYOUT_DEFAULT) == 0);
 }
 
+/*
+ * Where the pixel drawn at x, y was shown before the picture turned
+ * clockwise by turns quarter turns, on a grid of size by size.
+ */
+static void
+before_turn(unsigned size, unsigned turns, unsigned x, unsigned y, unsigned *x0,
+    unsigned *y0)
+{
+	const unsigned last = size - 1;
+
+	switch (turns % 4) {
+	case 1:
+		*x0 = last - y;
+		*y0 = x;
+		break;
+	case 2:
+		*x0 = last - x;
+		*y0 = last - y;
+		break;
+	case 3:
+		*x0 = y;
+		*y0 = last - x;
+		break;
+	default:
+		*x0 = x;
+		*y0 = y;
+		break;
+	}
+}
+
+/* True if r puts every pixel where l put it before the turn. */
+static bool
+turned(unsigned size, unsigned turns, struct grid_layout l,
+    struct grid_layout r)
+{
+	unsigned x0, y0;
+
+	for (unsigned y = 0; y < size; y++) {
+		for (unsigned x = 0; x < size; x++) {
+			before_turn(size, turns, x, y, &x0, &y0);
+			if (grid_index(size, x, y, r) !=
+			    grid_index(size, x0, y0, l))
+				return (false);
+		}
+	}
+	return (true);
+}
+
+/*
+ * Every layout turns into one of the sixteen, on an odd and an even
+ * grid, and the turned layout puts each pixel where the turn says.
+ */
+static void
+test_rotate_all(void)
+{
+	const unsigned sizes[] = { 3, N };
+	struct grid_layout l, r;
+
+	for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++) {
+		for (unsigned v = 0; v < 16; v++) {
+			CHECK(grid_unpack((uint8_t)v, &l));
+			for (unsigned turns = 0; turns < 4; turns++) {
+				r = GRID_LAYOUT_DEFAULT;
+				CHECK(grid_rotate(sizes[s], l, turns, &r));
+				CHECK(turned(sizes[s], turns, l, r));
+				CHECK(r.serpentine == l.serpentine);
+				if (turns == 0)
+					CHECK(grid_pack(r) == v);
+			}
+		}
+	}
+}
+
+/*
+ * A clockwise turn, as the viewer sees it: with the grid's own layout,
+ * the picture's top left lands at the top right, and its top right at
+ * the bottom right.
+ */
+static void
+test_rotate_as_seen(void)
+{
+	const struct grid_layout l = GRID_LAYOUT_DEFAULT;
+	struct grid_layout r;
+
+	CHECK(grid_rotate(N, l, 1, &r));
+	CHECK(grid_index(N, 0, 0, r) == grid_index(N, N - 1, 0, l));
+	CHECK(grid_index(N, N - 1, 0, r) == grid_index(N, N - 1, N - 1, l));
+	CHECK(grid_index(N, 0, N - 1, r) == grid_index(N, 0, 0, l));
+}
+
+/* The layouts the console prints after a turn of "tl right". */
+static void
+test_rotate_names(void)
+{
+	struct grid_layout l, r;
+
+	l = GRID_LAYOUT_DEFAULT;
+	CHECK(grid_rotate(N, l, 1, &r));
+	CHECK(strcmp(grid_corner_name(r), "bl") == 0);
+	CHECK(strcmp(grid_way_name(r), "up") == 0);
+	CHECK(grid_rotate(N, l, 2, &r));
+	CHECK(strcmp(grid_corner_name(r), "br") == 0);
+	CHECK(strcmp(grid_way_name(r), "left") == 0);
+	CHECK(grid_rotate(N, l, 3, &r));
+	CHECK(strcmp(grid_corner_name(r), "tr") == 0);
+	CHECK(strcmp(grid_way_name(r), "down") == 0);
+	CHECK(!r.serpentine);
+
+	l = layout(GRID_TL, false, true);
+	CHECK(grid_rotate(N, l, 1, &r));
+	CHECK(strcmp(grid_corner_name(r), "bl") == 0);
+	CHECK(strcmp(grid_way_name(r), "up") == 0);
+	CHECK(r.serpentine);
+}
+
+/*
+ * A clockwise turn and a counter-clockwise one cancel out, two clockwise
+ * turns make a half turn, and four make no turn.
+ */
+static void
+test_rotate_back(void)
+{
+	struct grid_layout l, a, b, c;
+
+	for (unsigned v = 0; v < 16; v++) {
+		CHECK(grid_unpack((uint8_t)v, &l));
+		CHECK(grid_rotate(N, l, 1, &a));
+		CHECK(grid_rotate(N, a, 3, &b));
+		CHECK(grid_pack(b) == v);
+		CHECK(grid_rotate(N, a, 1, &b));
+		CHECK(grid_rotate(N, l, 2, &c));
+		CHECK(grid_pack(b) == grid_pack(c));
+		CHECK(grid_rotate(N, b, 1, &c));
+		CHECK(grid_rotate(N, c, 1, &a));
+		CHECK(grid_pack(a) == v);
+	}
+}
+
 int
 main(void)
 {
@@ -168,5 +306,9 @@ main(void)
 	T_RUN(test_old_rotations);
 	T_RUN(test_parse);
 	T_RUN(test_names_and_pack);
+	T_RUN(test_rotate_all);
+	T_RUN(test_rotate_as_seen);
+	T_RUN(test_rotate_names);
+	T_RUN(test_rotate_back);
 	return (t_done());
 }
