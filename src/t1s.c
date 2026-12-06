@@ -49,6 +49,9 @@ static const char tag[] = "t1s";
 
 static void (*link_fn)(bool up);
 
+/* The interface, set once t1s_init() has started it. */
+static esp_eth_handle_t t1s_eth;
+
 /* The MAC-PHY on the SPI bus, with no hardware chip select. */
 static spi_device_interface_config_t spi_dev = {
 	.mode = 0,
@@ -362,7 +365,7 @@ on_eth_event(void *arg, esp_event_base_t base, int32_t id, void *data)
  * error of the step that failed. Nothing is retried.
  */
 esp_err_t
-t1s_start(void (*on_link)(bool up))
+t1s_init(void (*on_link)(bool up))
 {
 	uint8_t mac[T1S_MAC_LEN];
 	esp_eth_handle_t eth = NULL;
@@ -401,6 +404,40 @@ t1s_start(void (*on_link)(bool up))
 		ESP_LOGE(tag, "start: %s", esp_err_to_name(err));
 		return (err);
 	}
+	t1s_eth = eth;
 	ESP_LOGI(tag, "up: %s, MAC %s", CONFIG_NODE_IP, CONFIG_NODE_MAC);
 	return (ESP_OK);
+}
+
+/*
+ * Stops the interface. esp_eth_stop() takes the link down, which turns
+ * the MAC's receiver and transmitter off: the node sends nothing on the
+ * bus and takes nothing from it, as if it were unplugged. The MAC-PHY
+ * keeps its settings and its PLCA node ID. on_link is called with false.
+ *
+ * Called from any task after t1s_init(). Returns ESP_ERR_INVALID_STATE
+ * when the interface did not start or is stopped already.
+ */
+esp_err_t
+t1s_stop(void)
+{
+	if (t1s_eth == NULL)
+		return (ESP_ERR_INVALID_STATE);
+	return (esp_eth_stop(t1s_eth));
+}
+
+/*
+ * Starts the interface again after t1s_stop(). esp_eth_start() reads the
+ * link at once; when it is up, the MAC's receiver and transmitter are
+ * turned on and on_link is called with true.
+ *
+ * Called from any task. Returns ESP_ERR_INVALID_STATE when the interface
+ * did not start or is running already.
+ */
+esp_err_t
+t1s_start(void)
+{
+	if (t1s_eth == NULL)
+		return (ESP_ERR_INVALID_STATE);
+	return (esp_eth_start(t1s_eth));
 }

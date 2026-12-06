@@ -36,7 +36,7 @@ static const struct rgb px_yellow = { 255, 180, 0 };
 
 static TaskHandle_t main_task;
 
-/* t1s_start()'s link callback: hands the new state to the main task. */
+/* t1s_init()'s link callback: hands the new state to the main task. */
 static void
 on_link(bool up)
 {
@@ -90,7 +90,7 @@ app_main(void)
 
 	ESP_ERROR_CHECK(esp_netif_init());
 	ESP_ERROR_CHECK(esp_event_loop_create_default());
-	err = t1s_start(on_link);
+	err = t1s_init(on_link);
 	if (err != ESP_OK) {
 		ring(px_amber);
 		return;
