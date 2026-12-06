@@ -100,6 +100,14 @@ config NODE_PLCA_TO
 	help
 	  Must be the same on every node of the bus.
 
+config NODE_UDP_PORT
+	int "UDP port for the ring's colour"
+	range 1 65535
+	default 50010
+	help
+	  The node takes RING_SET and RING_GET on this port and answers
+	  with RING_STATE. See docs/frames.md.
+
 endmenu
 
 menu "Pixels"

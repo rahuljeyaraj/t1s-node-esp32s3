@@ -9,7 +9,8 @@ Firmware for a 10BASE-T1S node built from a Seeed Studio XIAO ESP32S3,
 a MikroElektronika Two-Wire ETH Click and a chain of WS2812 pixels. The
 node joins a 10BASE-T1S bus with PLCA and a static IPv4 address, so the
 other nodes can ping it. The pixel chain is a ring followed by a grid.
-The ring shows the state of the link.
+The ring shows the state of the link, or a colour that another node on
+the bus sends in a UDP message.
 
 The firmware uses ESP-IDF and is built with PlatformIO. The MAC-PHY
 driver is Espressif's
@@ -100,6 +101,7 @@ defaults match the wiring above.
 | PLCA node ID | 2 | 0 is the coordinator, 255 turns PLCA off |
 | PLCA node count | 8 | Used only by the coordinator |
 | PLCA transmit opportunity timer | 32 bit times | The same on every node of the bus |
+| UDP port for the ring's colour | 50010 | See [docs/frames.md](docs/frames.md) |
 | Pixels in the ring | 8 | First in the chain |
 | Pixels in the grid | 64 | After the ring |
 | Brightest channel value | 32 | 1 to 255, for the grid |
@@ -119,6 +121,25 @@ self-test. Then the ring shows the link.
 | Yellow | Link up |
 | Red | Link down |
 | Amber | The 10BASE-T1S interface did not start. The log says why |
+| The colour of a RING_SET | Another node on the bus set it (below) |
+
+A colour from a RING_SET stays until the link next goes up or down, or
+a RING_SET asks for the link again. The grid stays dark.
+
+## The ring's colour over UDP
+
+The node takes RING_SET and RING_GET messages on UDP port 50010 and
+answers each with a RING_STATE.
+[docs/frames.md](docs/frames.md) describes them. RING_SET sets the
+ring's colour, or puts the link colours back. RING_GET asks what the
+ring shows. The touch screen app of
+[qnx-demo-app](https://github.com/rahuljeyaraj/qnx-demo-app) sends them
+from a colour wheel.
+
+While RING_SETs come, the log has one line a second about them: how
+many came and from where, how far apart, how long the longest took to
+reach the pixels, and the newest colour. A message the node drops is
+logged with its type and length.
 
 ## Console
 

@@ -30,3 +30,7 @@ The first release.
 - A console on the XIAO's USB port with the commands `stop` and
   `start`. They take the node off the bus and back while it stays
   powered, for tests of what the other nodes see.
+- UDP messages for the ring's colour, described in `docs/frames.md`.
+  RING_SET shows a colour on the ring, or the link again, and RING_GET
+  asks what the ring shows. The node answers both with RING_STATE. The
+  colour stays until the link next changes. The grid is left alone.
