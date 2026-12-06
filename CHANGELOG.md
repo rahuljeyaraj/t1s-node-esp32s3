@@ -36,3 +36,21 @@ The first release.
   colour stays until the link next changes. The grid is left alone.
 - `tools/ring.py`, which sends the messages from any host on the bus,
   also as a steady stream like a finger on a colour wheel.
+- The grid shows the node's half of the lanes, which flow to and from
+  the grid of a CAN node (can-node-rp2350) through a gateway between
+  the two buses. Every lane step the node sends one column as LANE_T1S
+  and moves its incoming lane one column for each LANE_CAN. LANE_CMD
+  starts and stops the lanes. The gateway's substitute frame fills the
+  incoming lane with red until real columns come again.
+- The lanes' CAN frames travel as IEEE 1722 packets (NTSCF with ACF CAN
+  Brief) in raw Ethernet frames, EtherType 0x22F0, to a multicast
+  address. The node takes them below the IP stack, so its UDP and ping
+  work as before. The format is described in `docs/frames.md`.
+- Settings in the menu "Lanes": the lane step, the side of the CAN
+  node's grid, the destination address and the `can_bus_id` of the
+  packets.
+- Console commands `lanes`, which prints the counts of the lanes'
+  frames and packets, and `grid`, which shows the grid's chain pattern
+  and sets its layout as it is seen. The layout is kept in flash.
+- Host tests of the IEEE 1722 codec, the lanes and the grid layout,
+  run by CI.

@@ -7,7 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 
 The node takes two UDP messages and sends one, on its UDP port: 50010 by
 default, the setting "UDP port for the ring's colour". The messages are
-this project's own, not a standard.
+this project's own, not a standard. The lanes on the grid use CAN frames
+in IEEE 1722 packets instead, described in
+[CAN frames over IEEE 1722](#can-frames-over-ieee-1722).
 
 | Type | Name | From | To | Length |
 |---|---|---|---|---|
@@ -80,3 +82,41 @@ A sender that shows the ring should take it from RING_STATE, not from
 the RING_SET it sent. Then it shows what the node did. UDP does not send
 a lost message again. When no RING_STATE comes, either the message or
 the answer was lost.
+
+## CAN frames over IEEE 1722
+
+The lanes use three CAN frames of the CAN node's catalogue, in
+`docs/frames.md` of
+[can-node-rp2350](https://github.com/rahuljeyaraj/can-node-rp2350),
+which describes their bytes. All three are classic CAN data frames with
+11-bit identifiers.
+
+| Identifier | Name | From | To | Length |
+|---|---|---|---|---|
+| `0x150` | LANE_T1S | this node | the CAN node, through the gateway | 5 |
+| `0x250` | LANE_CMD | the controlling node, on CAN | both nodes; the gateway passes it to this node | 1 |
+| `0x350` | LANE_CAN | the CAN node | this node, through the gateway | 5 |
+
+The node sends and takes them as raw Ethernet frames in the format of
+IEEE 1722-2016 that the gateway uses, described in `docs/wire-format.md`
+of [qnx-t1s-can-gateway](https://github.com/rahuljeyaraj/qnx-t1s-can-gateway).
+Multi-byte fields are big-endian.
+
+| Bytes | Field | The node sends |
+|---|---|---|
+| 0 to 5 | Destination MAC address | The setting "Destination MAC address of the IEEE 1722 packets", `91:e0:f0:00:01:00` by default |
+| 6 to 11 | Source MAC address | The node's own |
+| 12 and 13 | EtherType | `0x22f0`, IEEE 1722 |
+| 14 to 25 | NTSCF header, version 0 | `subtype` `0x82`, `sv` 1, `ntscf_data_length` the bytes of the message after it, `sequence_num` one more for each packet, `stream_id` the node's MAC address followed by `0x0001` |
+| 26 to 33 | ACF CAN Brief header | `msg_type` 2, `msg_length` in quadlets, the number of pad bytes at its end, the flags (all 0 for these frames), `can_bus_id` from the setting "can_bus_id of the IEEE 1722 packets", 1 by default, and the identifier |
+| 34 on | The frame's data | Then zeros up to a whole quadlet |
+
+One packet carries one frame. The node pads a packet shorter than 60
+bytes with zeros, as Ethernet needs.
+
+The node takes packets with this EtherType sent to the destination
+address of the setting or to its own address, below the IP stack. It
+takes every ACF CAN Brief and ACF CAN message in a packet, and only
+those with its `can_bus_id`. It skips remote frames and messages of
+other types, and counts them. Frames with other identifiers are
+counted and dropped. `lanes` on the console prints the counts.

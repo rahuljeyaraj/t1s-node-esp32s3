@@ -10,7 +10,9 @@ a MikroElektronika Two-Wire ETH Click and a chain of WS2812 pixels. The
 node joins a 10BASE-T1S bus with PLCA and a static IPv4 address, so the
 other nodes can ping it. The pixel chain is a ring followed by a grid.
 The ring shows the state of the link, or a colour that another node on
-the bus sends in a UDP message.
+the bus sends in a UDP message. The grid shows this node's half of the
+lanes: colours that flow to and from a CAN node's grid, one CAN frame
+per column, through a gateway between the two buses.
 
 The firmware uses ESP-IDF and is built with PlatformIO. The MAC-PHY
 driver is Espressif's
@@ -106,6 +108,10 @@ defaults match the wiring above.
 | Pixels in the grid | 64 | After the ring |
 | Brightest channel value | 32 | 1 to 255, for the grid |
 | Brightest channel value of the ring | 255 | 1 to 255 |
+| Lane step in milliseconds | 125 | In the menu "Lanes". The same on the CAN node |
+| The CAN node's grid stands right of this one | yes | In the menu "Lanes" |
+| Destination MAC address of the IEEE 1722 packets | `91:e0:f0:00:01:00` | In the menu "Lanes". The gateway's `t1s_dst` |
+| can_bus_id of the IEEE 1722 packets | 1 | In the menu "Lanes". The gateway's `bus_id` |
 
 Every node on a PLCA bus needs its own node ID, and exactly one node is
 the coordinator, with ID 0. By default this node is a follower, so
@@ -124,7 +130,8 @@ self-test. Then the ring shows the link.
 | The colour of a RING_SET | Another node on the bus set it (below) |
 
 A colour from a RING_SET stays until the link next goes up or down, or
-a RING_SET asks for the link again. The grid stays dark.
+a RING_SET asks for the link again. The grid stays dark until the lanes
+run (below).
 
 ## The ring's colour over UDP
 
@@ -156,6 +163,64 @@ many came and from where, how far apart, how long the longest took to
 reach the pixels, and the newest colour. A message the node drops is
 logged with its type and length.
 
+## The lanes
+
+The node's grid stands left of the grid of a CAN node with
+[can-node-rp2350](https://github.com/rahuljeyaraj/can-node-rp2350), and
+the two make one picture 16 pixels wide. The gateway
+[t1s-gateway](https://github.com/rahuljeyaraj/qnx-t1s-can-gateway) on
+the Pi joins the 10BASE-T1S bus and the CAN bus. While the lanes run,
+colours flow across both grids.
+
+- The top three rows are the outgoing lane. Every lane step, 125 ms, a
+  new colour enters at the left edge and the lane moves one column to
+  the right. The column that leaves at the right edge goes to the CAN
+  node as a LANE_T1S frame.
+- The bottom three rows are the incoming lane. Each LANE_CAN frame from
+  the CAN node enters at the right edge and moves the lane one column
+  to the left.
+
+New colours keep away from red. The first eight columns that leave are
+dark. They are the columns of the empty lane.
+
+LANE_CMD starts and stops the lanes, and stopping turns the grid off.
+The touch screen app of
+[qnx-demo-app](https://github.com/rahuljeyaraj/qnx-demo-app) sends it on
+CAN every second while its page "Gateway" is shown, and the gateway
+passes it to this node.
+
+When the CAN node goes quiet for 500 ms, the gateway sends one LANE_CAN
+in its place, with the substitute flag and the colour red. The incoming
+lane then fills with red, one column per lane step, until a real column
+comes. The CAN node does the same when this node goes quiet. So red
+always means a node went quiet.
+
+The frames are the CAN node's, and its `docs/frames.md` describes them.
+On the 10BASE-T1S bus they travel in IEEE 1722 packets, which
+[docs/frames.md](docs/frames.md#can-frames-over-ieee-1722) describes.
+Each packet goes to the multicast address of the setting "Destination
+MAC address of the IEEE 1722 packets", which the node also takes.
+
+### The grid's layout
+
+The grid is a chain of 64 pixels after the ring. Where the chain starts
+and which way it runs depends on how the grid is mounted. The node
+keeps the layout in flash and takes it from the console.
+
+1. Type `grid`. The grid shows the chain pattern. White is on the
+   chain's first pixel, red on the rest of its first row, and green on
+   the first pixel of its second row.
+2. Type `grid`, the corner of white (`tl`, `tr`, `bl` or `br`) and the
+   way the red runs from there along an edge (`right`, `left`, `up` or
+   `down`). Add `serp` when green sits at the far end of the red row,
+   not next to white. For example `grid br up serp`.
+3. The grid shows the check pattern. The layout is right when white is
+   at the top left, red runs along the top and blue down the left side.
+   `grid check` shows the pattern again.
+4. `grid off` shows the lanes again.
+
+The default layout is `tl right`.
+
 ## Console
 
 The XIAO's USB port also takes commands, for tests on the bus. Open it
@@ -166,6 +231,8 @@ with `pio device monitor` or another serial terminal. The prompt is
 |---|---|
 | `stop` | Stops the 10BASE-T1S interface. The node no longer sends or takes frames on the bus, as if it were unplugged, and the ring turns red |
 | `start` | Starts the interface again. The ring turns yellow once the link is up |
+| `lanes` | Prints whether the lanes run, and the counts of their frames and packets |
+| `grid` | Shows the grid's chain pattern, or sets the grid's layout (see "The grid's layout") |
 | `help` | Lists the commands |
 
 While the interface is stopped, the MAC-PHY keeps its settings and its
@@ -193,6 +260,11 @@ python tools/ring.py link
 
 The check passes when the ring turns green, then yellow again, and each
 command prints the node's answer.
+
+With the gateway and the CAN node running, tap "Gateway" in the touch
+screen app. The check passes when both grids fill with colours and
+`lanes` on the console shows LANE_CAN and LANE_T1S going up, with
+`lost 0`.
 
 If the ring stays amber and the log says that the MAC-PHY did not
 answer on SPI, check the Click's 3V3 and GND, the CS and INT wires, and
