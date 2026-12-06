@@ -26,7 +26,9 @@ The first release.
 - Settings for the pins, the SPI clock, the chip select set-up time,
   the MAC and IPv4 addresses, PLCA, the pixel counts and the brightest
   channel values of the grid and the ring, in the menu "T1S node". The
-  ring, behind a diffuser, runs at full brightness by default.
+  ring, behind a diffuser, runs at full brightness by default. The
+  grid's brightest channel value is 160 by default, the highest for a
+  chain fed from USB.
 - A console on the XIAO's USB port with the commands `stop` and
   `start`. They take the node off the bus and back while it stays
   powered, for tests of what the other nodes see.
@@ -42,6 +44,12 @@ The first release.
   and moves its incoming lane one column for each LANE_CAN. LANE_CMD
   starts and stops the lanes. The gateway's substitute frame fills the
   incoming lane with red until real columns come again.
+- The outgoing lane is a train of waves: one colour over a grid's width,
+  dim at both ends and bright in the middle (a raised cosine), then the
+  next colour of green, cyan, blue, violet, purple and yellow. This node
+  starts at green, the CAN node at violet. No wave is red, orange or
+  pink, so red still means a node went quiet. LANE_T1S carries each
+  column at the wave's brightness.
 - The lanes' CAN frames travel as IEEE 1722 packets (NTSCF with ACF CAN
   Brief) in raw Ethernet frames, EtherType 0x22F0, to a multicast
   address. The node takes them below the IP stack, so its UDP and ping
@@ -51,7 +59,8 @@ The first release.
   packets.
 - Console commands `lanes`, which prints the counts of the lanes'
   frames and packets, and `grid`, which shows the grid's chain pattern
-  and sets its layout as it is seen. The layout is kept in flash.
+  and sets its layout as it is seen. `grid rot [ccw | 180]` turns the
+  picture. The layout is kept in flash.
 - Console command `plca`, which turns PLCA on or off, or gives the node
   another PLCA node ID, while the node runs. The node keeps the choice
   in flash. `plca` alone shows whether the coordinator's BEACONs arrive.

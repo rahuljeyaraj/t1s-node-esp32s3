@@ -59,10 +59,11 @@ is wired to it.
 The pixels draw their current from the XIAO's 5V pin, which comes from
 USB. The firmware scales every colour so that no channel goes above the
 setting "Brightest channel value" in the grid, and "Brightest channel
-value of the ring" in the ring. The grid's default keeps the current
-low. The ring sits behind a diffuser and runs at full brightness: its 8
-pixels draw much less than the grid's 64. For a brighter grid, give the
-chain its own 5 V supply and join its GND to the XIAO's GND.
+value of the ring" in the ring. The grid's default, 160, is the highest
+for a chain fed from USB. The ring sits behind a diffuser and runs at
+full brightness: its 8 pixels draw much less than the grid's 64. For a
+brighter grid, give the chain its own 5 V supply and join its GND to
+the XIAO's GND.
 
 ### Chip select
 
@@ -106,7 +107,7 @@ defaults match the wiring above.
 | UDP port for the ring's colour | 50010 | See [docs/frames.md](docs/frames.md) |
 | Pixels in the ring | 8 | First in the chain |
 | Pixels in the grid | 64 | After the ring |
-| Brightest channel value | 32 | 1 to 255, for the grid |
+| Brightest channel value | 160 | 1 to 255, for the grid. Higher only with a separate 5 V supply for the chain |
 | Brightest channel value of the ring | 255 | 1 to 255 |
 | Lane step in milliseconds | 125 | In the menu "Lanes". The same on the CAN node |
 | The CAN node's grid stands right of this one | yes | In the menu "Lanes" |
@@ -172,16 +173,29 @@ the two make one picture 16 pixels wide. The gateway
 the Pi joins the 10BASE-T1S bus and the CAN bus. While the lanes run,
 colours flow across both grids.
 
-- The top three rows are the outgoing lane. Every lane step, 125 ms, a
-  new colour enters at the left edge and the lane moves one column to
-  the right. The column that leaves at the right edge goes to the CAN
-  node as a LANE_T1S frame.
+- The top three rows are the outgoing lane. Every lane step, 125 ms,
+  the next column of a wave enters at the left edge and the lane moves
+  one column to the right. The column that leaves at the right edge
+  goes to the CAN node as a LANE_T1S frame.
 - The bottom three rows are the incoming lane. Each LANE_CAN frame from
   the CAN node enters at the right edge and moves the lane one column
   to the left.
 
-New colours keep away from red. The first eight columns that leave are
-dark. They are the columns of the empty lane.
+The colours come in waves. A wave is one colour over 8 columns, the
+width of one grid. It is dim at both ends and bright in the middle, so
+the eye follows one colour from one grid to the other. Column `i` of a
+wave, 0 to 7, has its colour at the brightness
+`0.5 - 0.5 * cos(2 * pi * (i + 0.5) / 8)`, a raised cosine. Each wave
+has the next colour of green, cyan, blue, violet, purple and yellow,
+and green follows yellow. This node starts at green and the CAN node at
+violet, half the list away, so the two lanes show different colours.
+No wave is red, orange or pink, because red means that a node went
+quiet.
+
+A LANE_T1S frame carries the column's colour at the wave's brightness,
+so the CAN node and any screen that shows the frames show the same
+wave. The first eight columns that leave are dark. They are the
+columns of the empty lane.
 
 LANE_CMD starts and stops the lanes, and stopping turns the grid off.
 The touch screen app of
@@ -219,7 +233,15 @@ keeps the layout in flash and takes it from the console.
    `grid check` shows the pattern again.
 4. `grid off` shows the lanes again.
 
-The default layout is `tl right`.
+A grid that shows the picture on its side or upside down needs no new
+reading of the chain pattern. `grid rot` turns the picture a quarter
+turn clockwise, as it is seen. `grid rot ccw` turns it a quarter turn
+the other way, and `grid rot 180` half round. The node finds the layout
+that shows the picture turned, keeps it in flash and prints it. The
+grid goes on showing what it showed, turned.
+
+The default layout is `tl right`. The CAN node takes the same command
+on its serial port.
 
 ## Console
 
@@ -233,6 +255,7 @@ with `pio device monitor` or another serial terminal. The prompt is
 | `start` | Starts the interface again. The ring turns yellow once the link is up |
 | `lanes` | Prints whether the lanes run, and the counts of their frames and packets |
 | `grid` | Shows the grid's chain pattern, or sets the grid's layout (see "The grid's layout") |
+| `grid rot [ccw \| 180]` | Turns the picture a quarter turn clockwise, a quarter turn the other way or half round, keeps the new layout in flash and prints it |
 | `plca` | Shows whether PLCA is on, with which node ID, and whether the coordinator's BEACONs arrive |
 | `plca off` | Turns PLCA off. The node uses CSMA/CD |
 | `plca on` | Turns PLCA on with the setting "PLCA node ID" |
