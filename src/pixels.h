@@ -20,18 +20,12 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "rgb.h"
 #include "sdkconfig.h"
 
 #define PIXELS_RING CONFIG_NODE_PX_RING
 #define PIXELS_GRID CONFIG_NODE_PX_GRID
 #define PIXELS_N    (PIXELS_RING + PIXELS_GRID)
-
-/* A colour, each channel 0 to 255 before scaling. */
-struct rgb {
-	uint8_t r;
-	uint8_t g;
-	uint8_t b;
-};
 
 esp_err_t pixels_start(void);
 void pixels_set(int i, struct rgb c);
