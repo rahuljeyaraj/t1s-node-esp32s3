@@ -160,11 +160,11 @@ config NODE_PX_GRID
 config NODE_PX_LEVEL
 	int "Brightest channel value, 1 to 255"
 	range 1 255
-	default 32
+	default 160
 	help
-	  Every colour is scaled so that no channel goes above this value.
-	  It keeps the current low enough for the XIAO's USB power. Raise
-	  it only with a separate 5 V supply for the pixels.
+	  Every colour in the grid is scaled so that no channel goes above
+	  this value. The default suits a chain fed from the XIAO's USB
+	  port. Raise it only with a separate 5 V supply for the pixels.
 
 config NODE_PX_RING_LEVEL
 	int "Brightest channel value of the ring, 1 to 255"
