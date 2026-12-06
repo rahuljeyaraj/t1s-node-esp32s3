@@ -21,8 +21,9 @@ The first release.
 - The node joins a 10BASE-T1S bus with PLCA, as a follower or as the
   coordinator, with a static IPv4 address, so other nodes can ping it.
 - The pixel chain shows red, green and blue at start-up as a self-test.
-  Then the ring shows the link: green when up, red when down, amber
+  Then the ring shows the link: yellow when up, red when down, amber
   when the interface did not start.
 - Settings for the pins, the SPI clock, the chip select set-up time,
   the MAC and IPv4 addresses, PLCA, the pixel counts and the brightest
-  channel value, in the menu "T1S node".
+  channel values of the grid and the ring, in the menu "T1S node". The
+  ring, behind a diffuser, runs at full brightness by default.

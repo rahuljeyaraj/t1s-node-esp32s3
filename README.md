@@ -55,9 +55,11 @@ is wired to it.
 
 The pixels draw their current from the XIAO's 5V pin, which comes from
 USB. The firmware scales every colour so that no channel goes above the
-setting "Brightest channel value". The default keeps the current low.
-For brighter pixels, give the chain its own 5 V supply and join its GND
-to the XIAO's GND.
+setting "Brightest channel value" in the grid, and "Brightest channel
+value of the ring" in the ring. The grid's default keeps the current
+low. The ring sits behind a diffuser and runs at full brightness: its 8
+pixels draw much less than the grid's 64. For a brighter grid, give the
+chain its own 5 V supply and join its GND to the XIAO's GND.
 
 ### Chip select
 
@@ -100,7 +102,8 @@ defaults match the wiring above.
 | PLCA transmit opportunity timer | 32 bit times | The same on every node of the bus |
 | Pixels in the ring | 8 | First in the chain |
 | Pixels in the grid | 64 | After the ring |
-| Brightest channel value | 32 | 1 to 255 |
+| Brightest channel value | 32 | 1 to 255, for the grid |
+| Brightest channel value of the ring | 255 | 1 to 255 |
 
 Every node on a PLCA bus needs its own node ID, and exactly one node is
 the coordinator, with ID 0. By default this node is a follower, so
@@ -113,14 +116,14 @@ self-test. Then the ring shows the link.
 
 | Ring | Meaning |
 |---|---|
-| Green | Link up |
+| Yellow | Link up |
 | Red | Link down |
 | Amber | The 10BASE-T1S interface did not start. The log says why |
 
 ## Checking the node on the bus
 
 Put the node on a bus with at least one other node, one of them the
-PLCA coordinator. The ring turns green. From the other node:
+PLCA coordinator. The ring turns yellow. From the other node:
 
 ```sh
 ping 192.0.2.10

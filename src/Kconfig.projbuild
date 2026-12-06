@@ -123,6 +123,15 @@ config NODE_PX_LEVEL
 	  It keeps the current low enough for the XIAO's USB power. Raise
 	  it only with a separate 5 V supply for the pixels.
 
+config NODE_PX_RING_LEVEL
+	int "Brightest channel value of the ring, 1 to 255"
+	range 1 255
+	default 255
+	help
+	  The same as "Brightest channel value", for the ring alone. The
+	  ring sits behind a diffuser, so it runs at full brightness. Its
+	  8 pixels at full draw much less than the grid's 64.
+
 endmenu
 
 endmenu

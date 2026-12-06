@@ -6,7 +6,7 @@
 /*
  * The node's start-up. The whole pixel chain shows red, green and blue
  * as a self-test, then the 10BASE-T1S interface comes up. From then on
- * the ring shows the link: green when it is up, red when it is down, and
+ * the ring shows the link: yellow when it is up, red when it is down, and
  * amber when the interface could not start.
  */
 
@@ -31,6 +31,8 @@ static const struct rgb px_red = { 255, 0, 0 };
 static const struct rgb px_green = { 0, 255, 0 };
 static const struct rgb px_blue = { 0, 0, 255 };
 static const struct rgb px_amber = { 255, 96, 0 };
+/* Less green than red: a WS2812's green looks brighter than its red. */
+static const struct rgb px_yellow = { 255, 180, 0 };
 
 static TaskHandle_t main_task;
 
@@ -96,6 +98,6 @@ app_main(void)
 
 	for (;;) {
 		if (xTaskNotifyWait(0, 0, &up, portMAX_DELAY) == pdTRUE)
-			ring(up != 0 ? px_green : px_red);
+			ring(up != 0 ? px_yellow : px_red);
 	}
 }

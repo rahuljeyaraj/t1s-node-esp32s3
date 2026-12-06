@@ -6,7 +6,8 @@
 /*
  * The WS2812 chain: the ring first, then the grid, on one data line.
  * Colours go into a frame and pixels_show() sends the whole frame. Every
- * colour is scaled so that no channel goes above CONFIG_NODE_PX_LEVEL.
+ * colour is scaled so that no channel goes above CONFIG_NODE_PX_RING_LEVEL
+ * in the ring and CONFIG_NODE_PX_LEVEL in the grid.
  *
  * Called from one task only.
  */

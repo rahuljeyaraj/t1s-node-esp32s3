@@ -22,11 +22,11 @@
 static led_strip_handle_t strip;
 static struct rgb frame[PIXELS_N];
 
-/* Scales one channel so that PIXELS_MAX becomes CONFIG_NODE_PX_LEVEL. */
+/* Scales one channel so that PIXELS_MAX becomes level. */
 static uint32_t
-scale(uint8_t v)
+scale(uint8_t v, uint32_t level)
 {
-	return ((v * CONFIG_NODE_PX_LEVEL + PIXELS_MAX / 2) / PIXELS_MAX);
+	return ((v * level + PIXELS_MAX / 2) / PIXELS_MAX);
 }
 
 /*
@@ -79,13 +79,17 @@ pixels_fill(int first, int n, struct rgb c)
 esp_err_t
 pixels_show(void)
 {
+	uint32_t level;
 	esp_err_t err;
 
 	if (strip == NULL)
 		return (ESP_ERR_INVALID_STATE);
 	for (int i = 0; i < PIXELS_N; i++) {
-		err = led_strip_set_pixel(strip, i, scale(frame[i].r),
-		    scale(frame[i].g), scale(frame[i].b));
+		level = CONFIG_NODE_PX_LEVEL;
+		if (i < PIXELS_RING)
+			level = CONFIG_NODE_PX_RING_LEVEL;
+		err = led_strip_set_pixel(strip, i, scale(frame[i].r, level),
+		    scale(frame[i].g, level), scale(frame[i].b, level));
 		if (err != ESP_OK)
 			return (err);
 	}
