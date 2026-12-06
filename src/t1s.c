@@ -12,12 +12,17 @@
  * and wait CONFIG_NODE_CS_SETUP_US before each transfer. The component
  * makes each OPEN Alliance TC6 transfer one SPI transaction, so chip
  * select frames each transfer as the protocol needs.
+ *
+ * Received frames reach the network stack through esp_eth's input path.
+ * The node puts its own function there, which keeps the frames of one
+ * EtherType (t1s_take()) and passes every other frame on to the stack.
  */
 
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
@@ -34,7 +39,7 @@
 
 #define T1S_SPI_HOST  SPI2_HOST
 #define T1S_SPI_QUEUE 4
-#define T1S_MAC_LEN   6
+#define T1S_TYPE_OFF  12 /* the EtherType, after the two addresses */
 /* The CONFIG_NODE_PLCA_ID that turns PLCA off. */
 #define T1S_PLCA_OFF 255
 /*
@@ -51,6 +56,12 @@ static void (*link_fn)(bool up);
 
 /* The interface, set once t1s_init() has started it. */
 static esp_eth_handle_t t1s_eth;
+static uint8_t t1s_addr[T1S_MAC_LEN];
+
+/* The frames t1s_take() asked for; set before t1s_init(), then read only. */
+static uint16_t take_type;
+static uint8_t take_group[T1S_MAC_LEN];
+static t1s_frame_fn *take_fn;
 
 /* The MAC-PHY on the SPI bus, with no hardware chip select. */
 static spi_device_interface_config_t spi_dev = {
@@ -300,7 +311,37 @@ eth_setup(const uint8_t *mac, esp_eth_handle_t *ethp, bool *absent)
 	err = esp_eth_ioctl(*ethp, ETH_CMD_S_MAC_ADDR, (void *)mac);
 	if (err != ESP_OK)
 		return (err);
+	/*
+	 * The MAC takes a multicast frame only if the group passes its hash
+	 * filter (MAC_HRB and MAC_HRT).
+	 */
+	if (take_fn != NULL && (take_group[0] & 0x01) != 0) {
+		err = esp_eth_ioctl(*ethp, ETH_CMD_ADD_MAC_FILTER, take_group);
+		if (err != ESP_OK) {
+			ESP_LOGE(tag, "multicast filter: %s",
+			    esp_err_to_name(err));
+			return (err);
+		}
+	}
 	return (plca_setup(*ethp));
+}
+
+/*
+ * esp_eth's input path, in the MAC driver's receive task: a frame of
+ * take_type goes to take_fn, every other frame to the network stack. The
+ * receiver of the buffer frees it.
+ */
+static esp_err_t
+t1s_input(esp_eth_handle_t eth, uint8_t *buf, uint32_t len, void *priv)
+{
+	(void)eth;
+	if (take_fn != NULL && len >= T1S_HDR_LEN &&
+	    (buf[T1S_TYPE_OFF] << 8 | buf[T1S_TYPE_OFF + 1]) == take_type) {
+		take_fn(buf, len);
+		free(buf);
+		return (ESP_OK);
+	}
+	return (esp_netif_receive(priv, buf, len, NULL));
 }
 
 /* Attaches the interface to the network stack with a static address. */
@@ -330,7 +371,11 @@ netif_setup(esp_eth_handle_t eth)
 	netif = esp_netif_new(&cfg);
 	if (netif == NULL)
 		return (ESP_FAIL);
-	return (esp_netif_attach(netif, esp_eth_new_netif_glue(eth)));
+	err = esp_netif_attach(netif, esp_eth_new_netif_glue(eth));
+	if (err != ESP_OK || take_fn == NULL)
+		return (err);
+	/* After the attach, which set the path to the stack. */
+	return (esp_eth_update_input_path(eth, t1s_input, netif));
 }
 
 /* ETH_EVENT handler, in the default event loop's task. */
@@ -352,6 +397,22 @@ on_eth_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 	default:
 		break;
 	}
+}
+
+/*
+ * Asks for the frames of EtherType ethertype: t1s_input() hands each to
+ * fn, in the MAC driver's receive task, instead of to the network stack.
+ * fn must not block. A multicast group lets frames to that address
+ * through the MAC's filter; a unicast one is ignored.
+ *
+ * Called once, before t1s_init().
+ */
+void
+t1s_take(uint16_t ethertype, const uint8_t group[T1S_MAC_LEN], t1s_frame_fn *fn)
+{
+	take_type = ethertype;
+	memcpy(take_group, group, T1S_MAC_LEN);
+	take_fn = fn;
 }
 
 /*
@@ -404,6 +465,7 @@ t1s_init(void (*on_link)(bool up))
 		ESP_LOGE(tag, "start: %s", esp_err_to_name(err));
 		return (err);
 	}
+	memcpy(t1s_addr, mac, T1S_MAC_LEN);
 	t1s_eth = eth;
 	ESP_LOGI(tag, "up: %s, MAC %s", CONFIG_NODE_IP, CONFIG_NODE_MAC);
 	return (ESP_OK);
@@ -440,4 +502,34 @@ t1s_start(void)
 	if (t1s_eth == NULL)
 		return (ESP_ERR_INVALID_STATE);
 	return (esp_eth_start(t1s_eth));
+}
+
+/*
+ * Sends one whole Ethernet frame of len bytes, at least T1S_MIN_LEN, its
+ * addresses and EtherType included. The MAC driver serializes it with
+ * the network stack's frames.
+ *
+ * Called from any task. Returns ESP_OK, ESP_ERR_INVALID_STATE when the
+ * interface did not start, is stopped or its link is down, or the
+ * driver's error.
+ */
+esp_err_t
+t1s_send(uint8_t *frame, size_t len)
+{
+	if (t1s_eth == NULL)
+		return (ESP_ERR_INVALID_STATE);
+	return (esp_eth_transmit(t1s_eth, frame, len));
+}
+
+/*
+ * Copies the node's MAC address to mac. Returns ESP_ERR_INVALID_STATE
+ * when the interface did not start.
+ */
+esp_err_t
+t1s_mac(uint8_t mac[T1S_MAC_LEN])
+{
+	if (t1s_eth == NULL)
+		return (ESP_ERR_INVALID_STATE);
+	memcpy(mac, t1s_addr, T1S_MAC_LEN);
+	return (ESP_OK);
 }
