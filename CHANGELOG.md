@@ -52,5 +52,8 @@ The first release.
 - Console commands `lanes`, which prints the counts of the lanes'
   frames and packets, and `grid`, which shows the grid's chain pattern
   and sets its layout as it is seen. The layout is kept in flash.
+- Console command `plca`, which turns PLCA on or off, or gives the node
+  another PLCA node ID, while the node runs. The node keeps the choice
+  in flash. `plca` alone shows whether the coordinator's BEACONs arrive.
 - Host tests of the IEEE 1722 codec, the lanes and the grid layout,
   run by CI.

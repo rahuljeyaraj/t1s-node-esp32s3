@@ -16,6 +16,10 @@
  * Received frames reach the network stack through esp_eth's input path.
  * The node puts its own function there, which keeps the frames of one
  * EtherType (t1s_take()) and passes every other frame on to the stack.
+ *
+ * The PLCA node ID comes from the setting "PLCA node ID", unless the
+ * console's "plca" stored another one in NVS. The PHY takes a new one at
+ * once, so the node can leave and join PLCA while it runs.
  */
 
 #include <stdbool.h>
@@ -34,14 +38,28 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_rom_sys.h"
+#include "nvs.h"
 #include "sdkconfig.h"
 #include "t1s.h"
 
 #define T1S_SPI_HOST  SPI2_HOST
 #define T1S_SPI_QUEUE 4
 #define T1S_TYPE_OFF  12 /* the EtherType, after the two addresses */
-/* The CONFIG_NODE_PLCA_ID that turns PLCA off. */
-#define T1S_PLCA_OFF 255
+/* The PLCA node ID kept by the console, in the node's NVS namespace. */
+#define T1S_NVS_SPACE "node"
+#define T1S_NVS_PLCA  "plca_id"
+/*
+ * PLCA_STS, PLCA status, in MMD 31 at 0xCA03; bit 15, PST, is set while
+ * the node sees the coordinator's BEACONs (OPEN Alliance TC14, LAN8650/1
+ * data sheet 11.5.60). The PHY's MMD registers are reached through
+ * MMDCTRL and MMDAD (IEEE 802.3 Clause 22, registers 13 and 14).
+ */
+#define T1S_MMD_MISC	 0x1f
+#define T1S_PLCA_STS	 0xca03
+#define T1S_PLCA_STS_PST 0x8000
+#define T1S_MMDCTRL	 0x0d
+#define T1S_MMDAD	 0x0e
+#define T1S_MMDCTRL_DATA 0x4000 /* function: data, no post increment */
 /*
  * The wait after the pulse on RESET_N, before the first SPI transfer.
  * The chip does not answer on SPI until its reset is done, and TC6 and
@@ -57,6 +75,10 @@ static void (*link_fn)(bool up);
 /* The interface, set once t1s_init() has started it. */
 static esp_eth_handle_t t1s_eth;
 static uint8_t t1s_addr[T1S_MAC_LEN];
+
+/* The PLCA node ID in use, and whether it came from NVS. */
+static uint8_t plca_id = CONFIG_NODE_PLCA_ID;
+static bool plca_kept;
 
 /* The frames t1s_take() asked for; set before t1s_init(), then read only. */
 static uint16_t take_type;
@@ -196,48 +218,131 @@ phy_ioctl(esp_eth_handle_t eth, int cmd, void *arg, const char *what)
 /*
  * PLCA (lan86xx_common README): every node needs its own ID and the same
  * transmit opportunity timer. Only the coordinator, ID 0, uses the node
- * count. Bursts stay off.
+ * count. Bursts stay off. PLCA is turned off before its settings change,
+ * so that it never runs with half of them. ID T1S_PLCA_OFF leaves it off.
  */
 static esp_err_t
-plca_setup(esp_eth_handle_t eth)
+plca_setup(esp_eth_handle_t eth, uint8_t id)
 {
-	bool on = CONFIG_NODE_PLCA_ID != T1S_PLCA_OFF;
-	uint8_t id = CONFIG_NODE_PLCA_ID;
+	bool on = id != T1S_PLCA_OFF;
+	bool off = false;
 	uint8_t count = CONFIG_NODE_PLCA_COUNT;
 	uint8_t to = CONFIG_NODE_PLCA_TO;
 	uint8_t burst = 0;
 	esp_err_t err;
 
-	if (on) {
-		err = phy_ioctl(eth, LAN86XX_ETH_CMD_S_PLCA_ID, &id, "PLCA ID");
+	err = phy_ioctl(eth, LAN86XX_ETH_CMD_S_EN_PLCA, &off, "PLCA enable");
+	if (err != ESP_OK)
+		return (err);
+	if (!on) {
+		ESP_LOGI(tag, "PLCA off (CSMA/CD)");
+		return (ESP_OK);
+	}
+	err = phy_ioctl(eth, LAN86XX_ETH_CMD_S_PLCA_ID, &id, "PLCA ID");
+	if (err != ESP_OK)
+		return (err);
+	err = phy_ioctl(eth, LAN86XX_ETH_CMD_S_PLCA_TOT, &to, "PLCA TO timer");
+	if (err != ESP_OK)
+		return (err);
+	err = phy_ioctl(eth, LAN86XX_ETH_CMD_S_MAX_BURST_COUNT, &burst,
+	    "PLCA burst");
+	if (err != ESP_OK)
+		return (err);
+	if (id == 0) {
+		err = phy_ioctl(eth, LAN86XX_ETH_CMD_S_PLCA_NCNT, &count,
+		    "PLCA node count");
 		if (err != ESP_OK)
 			return (err);
-		err = phy_ioctl(eth, LAN86XX_ETH_CMD_S_PLCA_TOT, &to,
-		    "PLCA TO timer");
-		if (err != ESP_OK)
-			return (err);
-		err = phy_ioctl(eth, LAN86XX_ETH_CMD_S_MAX_BURST_COUNT, &burst,
-		    "PLCA burst");
-		if (err != ESP_OK)
-			return (err);
-		if (id == 0) {
-			err = phy_ioctl(eth, LAN86XX_ETH_CMD_S_PLCA_NCNT,
-			    &count, "PLCA node count");
-			if (err != ESP_OK)
-				return (err);
-		}
 	}
 	err = phy_ioctl(eth, LAN86XX_ETH_CMD_S_EN_PLCA, &on, "PLCA enable");
 	if (err != ESP_OK)
 		return (err);
-	if (on && id == 0)
+	if (id == 0)
 		ESP_LOGI(tag, "PLCA coordinator, node ID 0, node count %u",
 		    (unsigned)count);
-	else if (on)
-		ESP_LOGI(tag, "PLCA follower, node ID %u", (unsigned)id);
 	else
-		ESP_LOGI(tag, "PLCA off (CSMA/CD)");
+		ESP_LOGI(tag, "PLCA follower, node ID %u", (unsigned)id);
 	return (ESP_OK);
+}
+
+/*
+ * The PLCA node ID to start with: the one the console kept in NVS, or the
+ * setting "PLCA node ID". Called from t1s_init(), after nvs_flash_init().
+ */
+static void
+plca_load(void)
+{
+	nvs_handle_t h;
+	uint8_t v;
+	esp_err_t err;
+
+	err = nvs_open(T1S_NVS_SPACE, NVS_READONLY, &h);
+	if (err == ESP_OK) {
+		err = nvs_get_u8(h, T1S_NVS_PLCA, &v);
+		nvs_close(h);
+	}
+	if (err == ESP_OK) {
+		plca_id = v;
+		plca_kept = true;
+		return;
+	}
+	if (err != ESP_ERR_NVS_NOT_FOUND)
+		ESP_LOGW(tag, "PLCA node ID not read: %s", esp_err_to_name(err));
+	plca_id = CONFIG_NODE_PLCA_ID;
+	plca_kept = false;
+}
+
+/* Keeps id in NVS, or, with keep false, removes the one kept there. */
+static esp_err_t
+plca_store(uint8_t id, bool keep)
+{
+	nvs_handle_t h;
+	esp_err_t err;
+
+	err = nvs_open(T1S_NVS_SPACE, NVS_READWRITE, &h);
+	if (err != ESP_OK)
+		return (err);
+	if (keep)
+		err = nvs_set_u8(h, T1S_NVS_PLCA, id);
+	else {
+		err = nvs_erase_key(h, T1S_NVS_PLCA);
+		if (err == ESP_ERR_NVS_NOT_FOUND)
+			err = ESP_OK;
+	}
+	if (err == ESP_OK)
+		err = nvs_commit(h);
+	nvs_close(h);
+	return (err);
+}
+
+/* Reads PHY register reg of MMD 31 through MMDCTRL and MMDAD. */
+static esp_err_t
+mmd_misc_read(esp_eth_handle_t eth, uint16_t reg, uint32_t *val)
+{
+	uint32_t v;
+	esp_eth_phy_reg_rw_data_t rw = { .reg_value_p = &v };
+	esp_err_t err;
+
+	rw.reg_addr = T1S_MMDCTRL;
+	v = T1S_MMD_MISC;
+	err = esp_eth_ioctl(eth, ETH_CMD_WRITE_PHY_REG, &rw);
+	if (err != ESP_OK)
+		return (err);
+	rw.reg_addr = T1S_MMDAD;
+	v = reg;
+	err = esp_eth_ioctl(eth, ETH_CMD_WRITE_PHY_REG, &rw);
+	if (err != ESP_OK)
+		return (err);
+	rw.reg_addr = T1S_MMDCTRL;
+	v = T1S_MMDCTRL_DATA | T1S_MMD_MISC;
+	err = esp_eth_ioctl(eth, ETH_CMD_WRITE_PHY_REG, &rw);
+	if (err != ESP_OK)
+		return (err);
+	rw.reg_addr = T1S_MMDAD;
+	err = esp_eth_ioctl(eth, ETH_CMD_READ_PHY_REG, &rw);
+	if (err == ESP_OK)
+		*val = v;
+	return (err);
 }
 
 /*
@@ -323,7 +428,7 @@ eth_setup(const uint8_t *mac, esp_eth_handle_t *ethp, bool *absent)
 			return (err);
 		}
 	}
-	return (plca_setup(*ethp));
+	return (plca_setup(*ethp, plca_id));
 }
 
 /*
@@ -439,6 +544,7 @@ t1s_init(void (*on_link)(bool up))
 		ESP_LOGE(tag, "bad MAC address setting '%s'", CONFIG_NODE_MAC);
 		return (err);
 	}
+	plca_load();
 	err = eth_setup(mac, &eth, &absent);
 	if (err != ESP_OK) {
 		if (absent) {
@@ -532,4 +638,76 @@ t1s_mac(uint8_t mac[T1S_MAC_LEN])
 		return (ESP_ERR_INVALID_STATE);
 	memcpy(mac, t1s_addr, T1S_MAC_LEN);
 	return (ESP_OK);
+}
+
+/*
+ * Fills *p with the PLCA node ID in use, where it comes from and, while
+ * PLCA is on, whether the coordinator's BEACONs arrive.
+ *
+ * Called from the console task. Returns ESP_OK, or the driver's error
+ * when PLCA_STS could not be read; *p is filled in either case.
+ */
+esp_err_t
+t1s_plca_get(struct t1s_plca *p)
+{
+	uint32_t sts;
+	esp_err_t err = ESP_OK;
+
+	p->id = plca_id;
+	p->kept = plca_kept;
+	p->status_known = false;
+	p->beacons = false;
+	if (t1s_eth == NULL || plca_id == T1S_PLCA_OFF)
+		return (ESP_OK);
+	err = mmd_misc_read(t1s_eth, T1S_PLCA_STS, &sts);
+	if (err == ESP_OK) {
+		p->status_known = true;
+		p->beacons = (sts & T1S_PLCA_STS_PST) != 0;
+	}
+	return (err);
+}
+
+/*
+ * Keeps PLCA node ID id in NVS and gives it to the PHY at once. ID
+ * T1S_PLCA_OFF turns PLCA off: the node uses CSMA/CD.
+ *
+ * Called from the console task. Returns ESP_OK, the NVS error, which
+ * leaves everything as it was, ESP_ERR_INVALID_STATE when the interface
+ * did not start (the ID is used at the next start), or the driver's
+ * error.
+ */
+esp_err_t
+t1s_plca_set(uint8_t id)
+{
+	esp_err_t err;
+
+	err = plca_store(id, true);
+	if (err != ESP_OK)
+		return (err);
+	plca_id = id;
+	plca_kept = true;
+	if (t1s_eth == NULL)
+		return (ESP_ERR_INVALID_STATE);
+	return (plca_setup(t1s_eth, id));
+}
+
+/*
+ * Forgets the PLCA node ID kept in NVS and goes back to the setting
+ * "PLCA node ID", at once.
+ *
+ * Called from the console task. Returns what t1s_plca_set() does.
+ */
+esp_err_t
+t1s_plca_default(void)
+{
+	esp_err_t err;
+
+	err = plca_store(0, false);
+	if (err != ESP_OK)
+		return (err);
+	plca_id = CONFIG_NODE_PLCA_ID;
+	plca_kept = false;
+	if (t1s_eth == NULL)
+		return (ESP_ERR_INVALID_STATE);
+	return (plca_setup(t1s_eth, plca_id));
 }

@@ -100,7 +100,7 @@ defaults match the wiring above.
 | Chip select set-up time | 1 µs | |
 | MAC address | `02:00:00:00:00:0a` | The MAC-PHY has none of its own. Give every node its own |
 | IPv4 address and netmask | `192.0.2.10`, `255.255.255.0` | Static. There is no DHCP |
-| PLCA node ID | 2 | 0 is the coordinator, 255 turns PLCA off |
+| PLCA node ID | 2 | 0 is the coordinator, 255 turns PLCA off. The console's `plca` can keep another one in flash |
 | PLCA node count | 8 | Used only by the coordinator |
 | PLCA transmit opportunity timer | 32 bit times | The same on every node of the bus |
 | UDP port for the ring's colour | 50010 | See [docs/frames.md](docs/frames.md) |
@@ -233,11 +233,21 @@ with `pio device monitor` or another serial terminal. The prompt is
 | `start` | Starts the interface again. The ring turns yellow once the link is up |
 | `lanes` | Prints whether the lanes run, and the counts of their frames and packets |
 | `grid` | Shows the grid's chain pattern, or sets the grid's layout (see "The grid's layout") |
+| `plca` | Shows whether PLCA is on, with which node ID, and whether the coordinator's BEACONs arrive |
+| `plca off` | Turns PLCA off. The node uses CSMA/CD |
+| `plca on` | Turns PLCA on with the setting "PLCA node ID" |
+| `plca <ID>` | Turns PLCA on with node ID 0 to 254 |
 | `help` | Lists the commands |
 
 While the interface is stopped, the MAC-PHY keeps its settings and its
 PLCA node ID, and the node stays powered. So `start` brings the node
 back without a reset.
+
+The MAC-PHY takes a change of `plca` at once, while the node runs. The
+node keeps it in flash and uses it at the next start too. `plca on`
+forgets it, and the node goes back to the setting. A node with PLCA
+off still works on a bus with PLCA. It sends with CSMA/CD when the bus
+is quiet.
 
 ## Checking the node on the bus
 

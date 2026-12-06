@@ -12,14 +12,21 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "console.h"
 #include "esp_console.h"
 #include "esp_err.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "grid.h"
 #include "lanes_task.h"
+#include "sdkconfig.h"
 #include "t1s.h"
+
+/* Time for the PHY to see a PLCA cycle before "plca" reads its status. */
+#define PLCA_SETTLE_MS 100
 
 /*
  * Turns the result of t1s_stop() or t1s_start() into the command's: 0 on
@@ -128,6 +135,82 @@ cmd_grid(int argc, char **argv)
 	return (0);
 }
 
+static void
+plca_print(void)
+{
+	struct t1s_plca p;
+	const char *from;
+	esp_err_t err;
+
+	err = t1s_plca_get(&p);
+	from = p.kept ? "kept in flash" : "the setting PLCA node ID";
+	if (p.id == T1S_PLCA_OFF) {
+		printf("plca: off, CSMA/CD (%s)\n", from);
+		return;
+	}
+	printf("plca: on, node ID %u (%s)", (unsigned)p.id, from);
+	if (err != ESP_OK)
+		printf(", PLCA status not read: %s\n", esp_err_to_name(err));
+	else if (!p.status_known)
+		printf(", the interface did not start\n");
+	else if (p.beacons)
+		printf(", BEACONs arrive\n");
+	else
+		printf(", no BEACONs: is the coordinator on?\n");
+}
+
+/*
+ * plca               PLCA's state
+ * plca on            PLCA with the setting's node ID; forgets a kept one
+ * plca off           CSMA/CD, kept
+ * plca <0..254>      PLCA with this node ID, kept
+ */
+static int
+cmd_plca(int argc, char **argv)
+{
+	unsigned long id;
+	char *end;
+	esp_err_t err;
+
+	if (argc == 1) {
+		plca_print();
+		return (0);
+	}
+	if (argc != 2) {
+		printf("plca: say on, off or a node ID from 0 to 254\n");
+		return (1);
+	}
+	if (strcmp(argv[1], "on") == 0) {
+		if (CONFIG_NODE_PLCA_ID == T1S_PLCA_OFF) {
+			printf("plca: the setting PLCA node ID is off; give the "
+			       "node ID, for example plca 2\n");
+			return (1);
+		}
+		err = t1s_plca_default();
+	} else if (strcmp(argv[1], "off") == 0) {
+		err = t1s_plca_set(T1S_PLCA_OFF);
+	} else {
+		id = strtoul(argv[1], &end, 10);
+		if (end == argv[1] || *end != '\0' || id >= T1S_PLCA_OFF) {
+			printf("plca: say on, off or a node ID from 0 to 254\n");
+			return (1);
+		}
+		err = t1s_plca_set((uint8_t)id);
+	}
+	if (err == ESP_ERR_INVALID_STATE) {
+		printf("plca: kept; the interface did not start, so it takes "
+		       "the node ID at the next start\n");
+		return (1);
+	}
+	if (err != ESP_OK) {
+		printf("plca: %s\n", esp_err_to_name(err));
+		return (1);
+	}
+	vTaskDelay(pdMS_TO_TICKS(PLCA_SETTLE_MS));
+	plca_print();
+	return (0);
+}
+
 static const esp_console_cmd_t cmds[] = {
 	{
 	    .command = "stop",
@@ -153,6 +236,14 @@ static const esp_console_cmd_t cmds[] = {
 		    "way its first row runs, and serp if every second row runs "
 		    "back. check shows the layout in use, off the lanes again",
 	    .func = cmd_grid,
+	},
+	{
+	    .command = "plca",
+	    .hint = "[on | off | <0..254>]",
+	    .help = "Show PLCA's state, or turn PLCA on with the setting's node "
+		    "ID, off (CSMA/CD), or on with another node ID. The node "
+		    "takes it at once and keeps it for the next start",
+	    .func = cmd_plca,
 	},
 };
 
