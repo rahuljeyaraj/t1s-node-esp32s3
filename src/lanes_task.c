@@ -24,7 +24,6 @@
 #include "acf.h"
 #include "esp_err.h"
 #include "esp_log.h"
-#include "esp_random.h"
 #include "esp_timer.h"
 #include "frames.h"
 #include "freertos/FreeRTOS.h"
@@ -355,7 +354,7 @@ lanes_task_start(void)
 #ifdef CONFIG_NODE_CAN_RIGHT
 	conf.can_right = true;
 #endif
-	lanes_init(&lanes, &conf, esp_random());
+	lanes_init(&lanes, &conf);
 	if (xTaskCreate(lanes_task, "lanes", TASK_STACK, NULL, TASK_PRIO,
 		NULL) != pdPASS) {
 		ESP_LOGE(tag, "no memory for the task");

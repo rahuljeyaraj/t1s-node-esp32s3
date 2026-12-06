@@ -9,6 +9,7 @@
  * outgoing lane is on top and the incoming one below.
  */
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -38,7 +39,7 @@ start(struct lanes *l, bool can_right)
 	memset(&c, 0, sizeof(c));
 	c.lane_ms = LANE_MS;
 	c.can_right = can_right;
-	lanes_init(l, &c, 12345);
+	lanes_init(l, &c);
 	(void)lanes_events(l);
 	(void)lanes_dirty(l);
 }
@@ -140,23 +141,113 @@ test_other_frames(void)
 	CHECK(!l.on);
 }
 
-/* Hue 0 to 29 or 331 to 359: what a new colour must never be. */
+/*
+ * The waves' colours in turn, as README.md lists them: green, cyan, blue,
+ * violet, purple and yellow. This node starts at green, half the palette
+ * away from the CAN node's violet.
+ */
+static const struct rgb waves[] = {
+	{ 0, 255, 0 },	 /* green */
+	{ 0, 255, 255 }, /* cyan */
+	{ 0, 0, 255 },	 /* blue */
+	{ 96, 0, 255 },	 /* violet */
+	{ 192, 0, 255 }, /* purple */
+	{ 255, 200, 0 }, /* yellow */
+};
+#define WAVES (int)(sizeof(waves) / sizeof(waves[0]))
+/* Every colour, and the first again. */
+#define STEPS ((WAVES + 1) * LANES_GRID)
+
+/* Column i of a wave: 255 * (0.5 - 0.5 * cos(2 pi (i + 0.5) / 8)). */
+static unsigned
+level(int i)
+{
+	const double pi = acos(-1.0);
+
+	return ((unsigned)lround(
+	    255.0 * (0.5 - 0.5 * cos(2.0 * pi * (i + 0.5) / LANES_GRID))));
+}
+
+static uint8_t
+dim(uint8_t v, unsigned l)
+{
+	return ((uint8_t)((v * l + 127) / 255));
+}
+
+/* The column that enters at step s of the lanes: wave s / 8, column s % 8. */
+static struct rgb
+wave_column(int s)
+{
+	struct rgb c;
+	unsigned l;
+
+	c = waves[(s / LANES_GRID) % WAVES];
+	l = level(s % LANES_GRID);
+	return ((struct rgb) { dim(c.r, l), dim(c.g, l), dim(c.b, l) });
+}
+
+/* The hue of c in degrees, 0 to 360; red is 0. */
+static double
+hue(struct rgb c)
+{
+	double r, g, b, max, min, h;
+
+	r = c.r;
+	g = c.g;
+	b = c.b;
+	max = fmax(r, fmax(g, b));
+	min = fmin(r, fmin(g, b));
+	if (max == min)
+		return (0.0);
+	if (max == r)
+		h = 60.0 * (g - b) / (max - min);
+	else if (max == g)
+		h = 120.0 + 60.0 * (b - r) / (max - min);
+	else
+		h = 240.0 + 60.0 * (r - g) / (max - min);
+	return (h < 0.0 ? h + 360.0 : h);
+}
+
+/* Red, orange or pink, below 45 or above 295 degrees: never in a wave. */
 static bool
 reddish(struct rgb c)
 {
-	return ((c.r == 255 && c.b == 0 && c.g < 127) ||
-	    (c.r == 255 && c.g == 0 && c.b < 128));
+	return (hue(c) < 45.0 || hue(c) > 295.0);
 }
 
 /*
- * The outgoing lane: a new colour enters at the far edge each step, and
- * the column leaving at the CAN node's edge goes out as LANE_T1S.
+ * Each wave grows bright and fades over one grid's width: its brightest
+ * channel follows the raised cosine, the same on both sides.
+ */
+static void
+test_wave_shape(void)
+{
+	static const uint8_t want[] = { 10, 79, 176, 245, 245, 176, 79, 10 };
+	struct lanes l;
+	struct rgb c;
+	uint8_t top;
+
+	start(&l, true);
+	lane_cmd(&l, T0, 1);
+	for (int step = 0; step < 2 * LANES_GRID; step++) {
+		lanes_tick(&l, T0 + (uint32_t)step * LANE_MS);
+		c = l.out[0];
+		top = c.r > c.g ? c.r : c.g;
+		top = top > c.b ? top : c.b;
+		CHECK(top == want[step % LANES_GRID]);
+	}
+}
+
+/*
+ * The outgoing lane: the next column of a wave enters at the far edge each
+ * step, and the column leaving at the CAN node's edge goes out as
+ * LANE_T1S, with the colour it had on the grid.
  */
 static void
 test_lane_out(void)
 {
 	struct rgb grid[LANES_GRID][LANES_GRID];
-	struct rgb entered[3 * LANES_GRID];
+	struct rgb entered[STEPS];
 	struct lanes l;
 	struct frame f;
 	uint32_t t;
@@ -169,14 +260,12 @@ test_lane_out(void)
 	CHECK(lanes_events(&l) == LANES_EV_ON);
 	CHECK(lanes_wait(&l, t) == 0);
 
-	for (int step = 0; step < 3 * LANES_GRID; step++) {
+	for (int step = 0; step < STEPS; step++) {
 		lanes_tick(&l, t + (uint32_t)step * LANE_MS);
 		CHECK(lanes_wait(&l, t + (uint32_t)step * LANE_MS) == LANE_MS);
 		entered[step] = l.out[0];
+		CHECK(same(entered[step], wave_column(step)));
 		CHECK(!reddish(entered[step]));
-		CHECK(!same(entered[step], black));
-		if (step > 0)
-			CHECK(!same(entered[step], entered[step - 1]));
 		CHECK(lanes_tx(&l, &f));
 		CHECK(f.id == FRAME_LANE_T1S);
 		CHECK(f.len == LANE_LEN && !f.fd && !f.ext);
@@ -191,20 +280,26 @@ test_lane_out(void)
 			CHECK(same(c, entered[step - LANES_GRID]));
 		CHECK(!lanes_tx(&l, &f));
 	}
-	CHECK(l.stats.lane_out == 3 * LANES_GRID);
+	CHECK(l.stats.lane_out == STEPS);
 
 	/* With the CAN node on the right, the outgoing lane enters on the
 	 * left, in the top rows, and runs right. */
 	lanes_render(&l, grid);
 	for (int r = 0; r < LANES_ROWS; r++) {
-		CHECK(same(grid[r][0], entered[3 * LANES_GRID - 1]));
-		CHECK(same(grid[r][LANES_GRID - 1],
-		    entered[3 * LANES_GRID - LANES_GRID]));
+		CHECK(same(grid[r][0], entered[STEPS - 1]));
+		CHECK(
+		    same(grid[r][LANES_GRID - 1], entered[STEPS - LANES_GRID]));
 	}
 	/* The middle rows and the incoming lane stay dark. */
 	for (int y = LANES_ROWS; y < LANES_GRID; y++)
 		for (int x = 0; x < LANES_GRID; x++)
 			CHECK(same(grid[y][x], black));
+
+	/* Started again, the lanes start again with the first wave. */
+	lane_cmd(&l, t + STEPS * LANE_MS, 0);
+	lane_cmd(&l, t + STEPS * LANE_MS, 1);
+	lanes_tick(&l, t + STEPS * LANE_MS);
+	CHECK(same(l.out[0], wave_column(0)));
 }
 
 /* The incoming lane moves one column per LANE_CAN and counts gaps. */
@@ -404,6 +499,7 @@ main(void)
 	T_RUN(test_start_state);
 	T_RUN(test_lanes_still);
 	T_RUN(test_other_frames);
+	T_RUN(test_wave_shape);
 	T_RUN(test_lane_out);
 	T_RUN(test_lane_in);
 	T_RUN(test_lane_in_bad);

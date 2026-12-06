@@ -76,15 +76,15 @@ struct lanes {
 	bool out_now;	    /* LANE_T1S is due, with out_rgb */
 	struct rgb out_rgb; /* the column that left the grid */
 	uint8_t out_seq;
-	uint16_t out_hue; /* hue of the newest column, in degrees */
-	uint32_t rng;
+	uint8_t out_wave; /* the colour of the wave that enters */
+	uint8_t out_step; /* that wave's columns already in */
 
 	struct lanes_stats stats;
 	uint32_t events;
 	bool dirty; /* the grid changed */
 };
 
-void lanes_init(struct lanes *l, const struct lanes_conf *conf, uint32_t seed);
+void lanes_init(struct lanes *l, const struct lanes_conf *conf);
 void lanes_rx(struct lanes *l, uint32_t now, const struct frame *f);
 void lanes_tick(struct lanes *l, uint32_t now);
 uint32_t lanes_wait(const struct lanes *l, uint32_t now);

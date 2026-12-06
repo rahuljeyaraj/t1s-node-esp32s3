@@ -26,7 +26,7 @@ $(OUT)/test_acf: test_acf.c ../src/acf.c ../src/acf.h ../src/frames.h t.h
 $(OUT)/test_lanes: test_lanes.c ../src/lanes.c ../src/lanes.h ../src/frames.h \
 		../src/rgb.h t.h
 	@mkdir -p $(OUT)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ test_lanes.c ../src/lanes.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ test_lanes.c ../src/lanes.c -lm
 
 $(OUT)/test_grid: test_grid.c ../src/grid.c ../src/grid.h t.h
 	@mkdir -p $(OUT)

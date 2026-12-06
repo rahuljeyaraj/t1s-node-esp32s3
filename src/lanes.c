@@ -7,11 +7,11 @@
  * The two lanes. lanes.h describes the interface and docs/frames.md the
  * frames.
  *
- * The outgoing lane moves one column every lane_ms: a new colour enters
- * at the far edge, and the column that leaves at the CAN node's edge
- * goes out as LANE_T1S, for the CAN node to take in. The incoming lane
- * moves one column for each LANE_CAN, so it moves in step with the CAN
- * node's grid.
+ * The outgoing lane moves one column every lane_ms: the next column of a
+ * wave enters at the far edge, and the column that leaves at the CAN
+ * node's edge goes out as LANE_T1S, for the CAN node to take in. The
+ * incoming lane moves one column for each LANE_CAN, so it moves in step
+ * with the CAN node's grid.
  *
  * Ported from the CAN node's lanes (can-node-rp2350, src/node.c, the
  * same author, Apache-2.0), so that both halves behave alike.
@@ -26,14 +26,36 @@
 #include "rgb.h"
 
 /*
- * New colours keep away from red, the colour of the gateway's substitute
- * frame, so a red column always means a source went quiet. Hues are in
- * degrees; red is 0.
+ * The outgoing lane is a train of waves. A wave is one colour over
+ * LANES_GRID columns, one grid's width, that grows bright and fades
+ * again, so one colour is seen moving from one grid to the other. Column
+ * i of a wave has the brightness of a raised cosine,
+ * 255 * (0.5 - 0.5 * cos(2 * pi * (i + 0.5) / 8)), rounded.
  */
-#define HUE_FIRST 30  /* the lowest hue used */
-#define HUE_SPAN  300 /* hues used: HUE_FIRST to HUE_FIRST + HUE_SPAN - 1 */
-/* Two columns in a row differ by at least this much, so each stands out. */
-#define HUE_MIN_STEP 45
+static const uint8_t wave[] = { 10, 79, 176, 245, 245, 176, 79, 10 };
+_Static_assert(sizeof(wave) == LANES_GRID, "one wave is one grid wide");
+
+/*
+ * The waves' colours, in turn. None is red, orange or pink: red is the
+ * colour of the gateway's substitute frame, so a red column always means
+ * a source went quiet. Yellow has less green than red, as a WS2812's
+ * green looks brighter than its red.
+ */
+static const struct rgb palette[] = {
+	{ 0, 255, 0 },	 /* green */
+	{ 0, 255, 255 }, /* cyan */
+	{ 0, 0, 255 },	 /* blue */
+	{ 96, 0, 255 },	 /* violet */
+	{ 192, 0, 255 }, /* purple */
+	{ 255, 200, 0 }, /* yellow */
+};
+#define PALETTE_N (sizeof(palette) / sizeof(palette[0]))
+/*
+ * The first wave's colour: green. The CAN node starts at violet, half the
+ * palette away, so two lanes started together never show the same colour
+ * at once.
+ */
+#define WAVE_FIRST 0
 
 static const struct rgb off = { 0, 0, 0 };
 
@@ -55,62 +77,31 @@ next_time(uint32_t now, uint32_t when, uint32_t period)
 	return (when);
 }
 
-/* xorshift32 (Marsaglia, "Xorshift RNGs", 2003). */
-static uint32_t
-rnd(struct lanes *l)
+/* Scales a channel so that 255 becomes level. */
+static uint8_t
+dim(uint8_t v, uint8_t level)
 {
-	uint32_t x;
-
-	x = l->rng;
-	x ^= x << 13;
-	x ^= x >> 17;
-	x ^= x << 5;
-	l->rng = x;
-	return (x);
+	return ((uint8_t)((v * level + 127) / 255));
 }
 
-/* A fully saturated colour of the given hue, 0 to 359 degrees. */
-static struct rgb
-hue_rgb(uint16_t hue)
-{
-	struct rgb c;
-	uint8_t up, down;
-
-	up = (uint8_t)((hue % 60) * 255 / 60);
-	down = (uint8_t)(255 - up);
-	switch (hue / 60) {
-	case 0:
-		c = (struct rgb) { 255, up, 0 };
-		break;
-	case 1:
-		c = (struct rgb) { down, 255, 0 };
-		break;
-	case 2:
-		c = (struct rgb) { 0, 255, up };
-		break;
-	case 3:
-		c = (struct rgb) { 0, down, 255 };
-		break;
-	case 4:
-		c = (struct rgb) { up, 0, 255 };
-		break;
-	default:
-		c = (struct rgb) { 255, 0, down };
-		break;
-	}
-	return (c);
-}
-
-/* The colour of the next new column of the outgoing lane. */
+/*
+ * The colour of the next new column of the outgoing lane: the next column
+ * of the wave that enters, or the first column of the next wave.
+ */
 static struct rgb
 new_colour(struct lanes *l)
 {
-	uint32_t step;
+	struct rgb c;
+	uint8_t level;
 
-	step = HUE_MIN_STEP + rnd(l) % (HUE_SPAN - 2 * HUE_MIN_STEP + 1);
-	l->out_hue = (uint16_t)(HUE_FIRST +
-	    (l->out_hue - HUE_FIRST + step) % HUE_SPAN);
-	return (hue_rgb(l->out_hue));
+	c = palette[l->out_wave];
+	level = wave[l->out_step];
+	if (++l->out_step == LANES_GRID) {
+		l->out_step = 0;
+		l->out_wave = (uint8_t)((l->out_wave + 1) % PALETTE_N);
+	}
+	return (
+	    (struct rgb) { dim(c.r, level), dim(c.g, level), dim(c.b, level) });
 }
 
 /* Moves a lane one column on and puts c at the entry edge. Returns the
@@ -136,16 +127,16 @@ clear(struct lanes *l)
 	l->in_seq_ok = false;
 	l->sub = false;
 	l->out_now = false;
+	l->out_wave = WAVE_FIRST;
+	l->out_step = 0;
 }
 
-/* Starts the lanes stopped. seed starts the random colours; any value. */
+/* Starts the lanes stopped. */
 void
-lanes_init(struct lanes *l, const struct lanes_conf *conf, uint32_t seed)
+lanes_init(struct lanes *l, const struct lanes_conf *conf)
 {
 	memset(l, 0, sizeof(*l));
 	l->conf = *conf;
-	l->out_hue = HUE_FIRST;
-	l->rng = seed != 0 ? seed : 1;
 	clear(l);
 	l->dirty = true;
 }
