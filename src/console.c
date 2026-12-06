@@ -182,8 +182,9 @@ cmd_plca(int argc, char **argv)
 	}
 	if (strcmp(argv[1], "on") == 0) {
 		if (CONFIG_NODE_PLCA_ID == T1S_PLCA_OFF) {
-			printf("plca: the setting PLCA node ID is off; give the "
-			       "node ID, for example plca 2\n");
+			printf(
+			    "plca: the setting PLCA node ID is off; give the "
+			    "node ID, for example plca 2\n");
 			return (1);
 		}
 		err = t1s_plca_default();
@@ -192,7 +193,8 @@ cmd_plca(int argc, char **argv)
 	} else {
 		id = strtoul(argv[1], &end, 10);
 		if (end == argv[1] || *end != '\0' || id >= T1S_PLCA_OFF) {
-			printf("plca: say on, off or a node ID from 0 to 254\n");
+			printf(
+			    "plca: say on, off or a node ID from 0 to 254\n");
 			return (1);
 		}
 		err = t1s_plca_set((uint8_t)id);
@@ -240,9 +242,10 @@ static const esp_console_cmd_t cmds[] = {
 	{
 	    .command = "plca",
 	    .hint = "[on | off | <0..254>]",
-	    .help = "Show PLCA's state, or turn PLCA on with the setting's node "
-		    "ID, off (CSMA/CD), or on with another node ID. The node "
-		    "takes it at once and keeps it for the next start",
+	    .help =
+		"Show PLCA's state, or turn PLCA on with the setting's node "
+		"ID, off (CSMA/CD), or on with another node ID. The node "
+		"takes it at once and keeps it for the next start",
 	    .func = cmd_plca,
 	},
 };

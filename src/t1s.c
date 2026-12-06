@@ -287,7 +287,8 @@ plca_load(void)
 		return;
 	}
 	if (err != ESP_ERR_NVS_NOT_FOUND)
-		ESP_LOGW(tag, "PLCA node ID not read: %s", esp_err_to_name(err));
+		ESP_LOGW(tag, "PLCA node ID not read: %s",
+		    esp_err_to_name(err));
 	plca_id = CONFIG_NODE_PLCA_ID;
 	plca_kept = false;
 }
