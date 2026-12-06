@@ -9,7 +9,9 @@
  * colour is scaled so that no channel goes above CONFIG_NODE_PX_RING_LEVEL
  * in the ring and CONFIG_NODE_PX_LEVEL in the grid.
  *
- * Called from one task only.
+ * Safe to call from any task once pixels_start() has run: a mutex guards
+ * the frame, so one task can set the ring while another sets the grid.
+ * Each task shows the frame after its own changes.
  */
 
 #ifndef PIXELS_H

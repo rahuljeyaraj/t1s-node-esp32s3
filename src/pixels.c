@@ -11,6 +11,8 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "led_strip.h"
 #include "pixels.h"
 #include "sdkconfig.h"
@@ -21,6 +23,9 @@
 
 static led_strip_handle_t strip;
 static struct rgb frame[PIXELS_N];
+/* Guards frame and strip. */
+static SemaphoreHandle_t lock;
+static StaticSemaphore_t lock_mem;
 
 /* Scales one channel so that PIXELS_MAX becomes level. */
 static uint32_t
@@ -31,7 +36,8 @@ scale(uint8_t v, uint32_t level)
 
 /*
  * Sets up the RMT channel for the chain and turns every pixel off.
- * Called once at start-up. Returns ESP_OK or the led_strip error.
+ * Called once at start-up, before any other pixels_ function. Returns
+ * ESP_OK or the led_strip error.
  */
 esp_err_t
 pixels_start(void)
@@ -48,6 +54,8 @@ pixels_start(void)
 	};
 	esp_err_t err;
 
+	/* Static memory: this cannot fail. */
+	lock = xSemaphoreCreateMutexStatic(&lock_mem);
 	err = led_strip_new_rmt_device(&sc, &rc, &strip);
 	if (err != ESP_OK) {
 		strip = NULL;
@@ -60,21 +68,28 @@ pixels_start(void)
 void
 pixels_set(int i, struct rgb c)
 {
-	if (i >= 0 && i < PIXELS_N)
-		frame[i] = c;
-}
-
-/* Sets n pixels in the frame, from pixel first on. */
-void
-pixels_fill(int first, int n, struct rgb c)
-{
-	for (int i = first; i < first + n; i++)
-		pixels_set(i, c);
+	pixels_fill(i, 1, c);
 }
 
 /*
- * Sends the frame to the chain. Returns ESP_OK, ESP_ERR_INVALID_STATE
- * when pixels_start() failed, or the led_strip error.
+ * Sets n pixels in the frame, from pixel first on. Indexes outside the
+ * chain are ignored.
+ */
+void
+pixels_fill(int first, int n, struct rgb c)
+{
+	xSemaphoreTake(lock, portMAX_DELAY);
+	for (int i = first; i < first + n; i++) {
+		if (i >= 0 && i < PIXELS_N)
+			frame[i] = c;
+	}
+	xSemaphoreGive(lock);
+}
+
+/*
+ * Sends the frame to the chain, and returns when the chain has it.
+ * Returns ESP_OK, ESP_ERR_INVALID_STATE when pixels_start() failed, or
+ * the led_strip error.
  */
 esp_err_t
 pixels_show(void)
@@ -84,6 +99,7 @@ pixels_show(void)
 
 	if (strip == NULL)
 		return (ESP_ERR_INVALID_STATE);
+	xSemaphoreTake(lock, portMAX_DELAY);
 	for (int i = 0; i < PIXELS_N; i++) {
 		level = CONFIG_NODE_PX_LEVEL;
 		if (i < PIXELS_RING)
@@ -91,7 +107,10 @@ pixels_show(void)
 		err = led_strip_set_pixel(strip, i, scale(frame[i].r, level),
 		    scale(frame[i].g, level), scale(frame[i].b, level));
 		if (err != ESP_OK)
-			return (err);
+			goto out_unlock;
 	}
-	return (led_strip_refresh(strip));
+	err = led_strip_refresh(strip);
+out_unlock:
+	xSemaphoreGive(lock);
+	return (err);
 }
