@@ -7,7 +7,8 @@
  * The node's start-up. The whole pixel chain shows red, green and blue
  * as a self-test, then the 10BASE-T1S interface comes up. From then on
  * the ring shows the link (ring.h), or a colour sent to the node's UDP
- * port. The console on the USB port takes commands from then on.
+ * port, and the grid shows the lanes (lanes_task.h) once a LANE_CMD
+ * starts them. The console on the USB port takes commands from then on.
  */
 
 #include <stdbool.h>
@@ -20,6 +21,8 @@
 #include "esp_netif.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lanes_task.h"
+#include "nvs_flash.h"
 #include "pixels.h"
 #include "ring.h"
 #include "t1s.h"
@@ -81,11 +84,25 @@ app_main(void)
 	selftest();
 	ring_link(RING_LINK_DOWN);
 
+	/* The grid's layout is kept in NVS. A full or older NVS partition
+	 * is erased and started afresh, as ESP-IDF's examples do. */
+	err = nvs_flash_init();
+	if (err == ESP_ERR_NVS_NO_FREE_PAGES ||
+	    err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+		ESP_ERROR_CHECK(nvs_flash_erase());
+		err = nvs_flash_init();
+	}
+	if (err != ESP_OK)
+		ESP_LOGE(tag, "nvs: %s", esp_err_to_name(err));
+
 	ESP_ERROR_CHECK(esp_netif_init());
 	ESP_ERROR_CHECK(esp_event_loop_create_default());
+	lanes_task_take();
 	err = t1s_init(on_link);
 	if (err == ESP_OK && udp_start() != ESP_OK)
 		ESP_LOGE(tag, "the ring takes no colours over UDP");
+	if (err == ESP_OK && lanes_task_start() != ESP_OK)
+		ESP_LOGE(tag, "the grid shows no lanes");
 	/* After the interface, so that the REPL's wait does not delay it. */
 	cerr = console_start();
 	if (cerr != ESP_OK)

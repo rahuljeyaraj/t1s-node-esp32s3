@@ -110,6 +110,41 @@ config NODE_UDP_PORT
 
 endmenu
 
+menu "Lanes"
+
+config NODE_LANE_MS
+	int "Lane step in milliseconds"
+	range 20 2000
+	default 125
+	help
+	  The outgoing lane moves one column per step, and sends that
+	  column as LANE_T1S. The same on the CAN node.
+
+config NODE_CAN_RIGHT
+	bool "The CAN node's grid stands right of this one"
+	default y
+	help
+	  The two grids side by side make one picture. The top lane runs
+	  from this node's grid into the CAN node's, the bottom lane back.
+
+config NODE_ACF_DST
+	string "Destination MAC address of the IEEE 1722 packets"
+	default "91:e0:f0:00:01:00"
+	help
+	  The lanes' CAN frames go in IEEE 1722 packets to this multicast
+	  address, the gateway's t1s_dst. The node also takes the packets
+	  sent to it.
+
+config NODE_ACF_BUS_ID
+	int "can_bus_id of the IEEE 1722 packets"
+	range 0 31
+	default 1
+	help
+	  The node writes it into each packet and takes only frames with
+	  it. The same as the gateway's bus_id.
+
+endmenu
+
 menu "Pixels"
 
 config NODE_PX_RING

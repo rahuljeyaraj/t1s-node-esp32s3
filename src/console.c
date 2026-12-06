@@ -12,10 +12,13 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 
 #include "console.h"
 #include "esp_console.h"
 #include "esp_err.h"
+#include "grid.h"
+#include "lanes_task.h"
 #include "t1s.h"
 
 /*
@@ -52,6 +55,79 @@ cmd_start(int argc, char **argv)
 	return (report("start", "running", t1s_start()));
 }
 
+static int
+cmd_lanes(int argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+	lanes_task_print();
+	return (0);
+}
+
+static void
+grid_print(const char *what, struct grid_layout l)
+{
+	printf("grid: %s %s %s%s\n", what, grid_corner_name(l),
+	    grid_way_name(l), l.serpentine ? " serp" : "");
+}
+
+/*
+ * grid               the chain pattern, and how to read it
+ * grid <corner> <way> [serp]
+ *                    sets the layout, keeps it, and shows the check
+ * grid check         the check pattern with the layout in use
+ * grid off           the lanes again
+ */
+static int
+cmd_grid(int argc, char **argv)
+{
+	struct grid_layout l;
+	esp_err_t err;
+
+	if (argc == 1) {
+		lanes_task_show(LANES_SHOW_CHAIN);
+		grid_print("layout in use:", lanes_task_layout());
+		printf(
+		    "grid: the chain pattern. White is the chain's first "
+		    "pixel, red the rest of its first row, green the first "
+		    "pixel of its second row.\n"
+		    "grid: type grid <corner of white: tl tr bl br> <way the "
+		    "red runs: right left up down>, and serp if green is at "
+		    "the end of the red row, not next to white.\n");
+		return (0);
+	}
+	if (argc == 2 && strcmp(argv[1], "check") == 0) {
+		lanes_task_show(LANES_SHOW_CHECK);
+		grid_print("layout in use:", lanes_task_layout());
+		printf("grid: right when white is at the top left, red runs "
+		       "along the top and blue down the left side\n");
+		return (0);
+	}
+	if (argc == 2 && strcmp(argv[1], "off") == 0) {
+		lanes_task_show(LANES_SHOW_LANES);
+		return (0);
+	}
+	if ((argc != 3 && argc != 4) ||
+	    !grid_parse(argv[1], argv[2], argc == 4 ? argv[3] : NULL, &l)) {
+		printf("grid: say the corner of white (tl tr bl br), the way "
+		       "the red runs from it along an edge (right left up "
+		       "down), and serp or nothing\n");
+		return (1);
+	}
+	err = lanes_task_set_layout(l);
+	lanes_task_show(LANES_SHOW_CHECK);
+	grid_print("layout set to", l);
+	if (err != ESP_OK) {
+		printf("grid: not kept for the next start: %s\n",
+		    esp_err_to_name(err));
+		return (1);
+	}
+	printf("grid: right when white is at the top left, red runs along "
+	       "the top and blue down the left side. grid off shows the "
+	       "lanes again\n");
+	return (0);
+}
+
 static const esp_console_cmd_t cmds[] = {
 	{
 	    .command = "stop",
@@ -63,6 +139,20 @@ static const esp_console_cmd_t cmds[] = {
 	    .command = "start",
 	    .help = "Start the 10BASE-T1S interface again",
 	    .func = cmd_start,
+	},
+	{
+	    .command = "lanes",
+	    .help = "Print the lanes' state and the counts of their frames",
+	    .func = cmd_lanes,
+	},
+	{
+	    .command = "grid",
+	    .hint = "[check | off | <tl|tr|bl|br> <right|left|up|down> [serp]]",
+	    .help = "Show the grid's chain pattern, or set the grid's layout "
+		    "and keep it: the corner of the chain's first pixel, the "
+		    "way its first row runs, and serp if every second row runs "
+		    "back. check shows the layout in use, off the lanes again",
+	    .func = cmd_grid,
 	},
 };
 
