@@ -136,6 +136,21 @@ ring shows. The touch screen app of
 [qnx-demo-app](https://github.com/rahuljeyaraj/qnx-demo-app) sends them
 from a colour wheel.
 
+`tools/ring.py` sends them from any host on the bus. It needs Python 3.8
+or later and nothing else.
+
+```sh
+python tools/ring.py get          # what the ring shows
+python tools/ring.py set ff8800   # show orange
+python tools/ring.py link         # show the link again
+python tools/ring.py sweep        # go round the colour wheel, like a finger
+```
+
+Each command prints the node's answer. `sweep` sends a RING_SET at a
+steady pace for a few seconds, without waiting for answers, and sums up
+how many came back. `-n` gives the node's address when it is not
+192.0.2.10, and `-h` lists the other options.
+
 While RING_SETs come, the log has one line a second about them: how
 many came and from where, how far apart, how long the longest took to
 reach the pixels, and the newest colour. A message the node drops is
@@ -168,6 +183,16 @@ ping 192.0.2.10
 
 The check passes when every reply arrives. The first request after the
 node starts can go unanswered while the other node resolves its address.
+
+Then, from the same node:
+
+```sh
+python tools/ring.py set 00ff00
+python tools/ring.py link
+```
+
+The check passes when the ring turns green, then yellow again, and each
+command prints the node's answer.
 
 If the ring stays amber and the log says that the MAC-PHY did not
 answer on SPI, check the Click's 3V3 and GND, the CS and INT wires, and

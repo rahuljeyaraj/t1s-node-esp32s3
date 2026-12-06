@@ -34,3 +34,5 @@ The first release.
   RING_SET shows a colour on the ring, or the link again, and RING_GET
   asks what the ring shows. The node answers both with RING_STATE. The
   colour stays until the link next changes. The grid is left alone.
+- `tools/ring.py`, which sends the messages from any host on the bus,
+  also as a steady stream like a finger on a colour wheel.
