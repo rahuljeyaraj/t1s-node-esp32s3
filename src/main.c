@@ -7,12 +7,14 @@
  * The node's start-up. The whole pixel chain shows red, green and blue
  * as a self-test, then the 10BASE-T1S interface comes up. From then on
  * the ring shows the link: yellow when it is up, red when it is down, and
- * amber when the interface could not start.
+ * amber when the interface could not start. The console on the USB port
+ * takes commands from then on.
  */
 
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "console.h"
 #include "esp_err.h"
 #include "esp_event.h"
 #include "esp_log.h"
@@ -78,7 +80,7 @@ void
 app_main(void)
 {
 	uint32_t up;
-	esp_err_t err;
+	esp_err_t cerr, err;
 
 	main_task = xTaskGetCurrentTaskHandle();
 
@@ -91,6 +93,10 @@ app_main(void)
 	ESP_ERROR_CHECK(esp_netif_init());
 	ESP_ERROR_CHECK(esp_event_loop_create_default());
 	err = t1s_init(on_link);
+	/* After the interface, so that the REPL's wait does not delay it. */
+	cerr = console_start();
+	if (cerr != ESP_OK)
+		ESP_LOGE(tag, "console: %s", esp_err_to_name(cerr));
 	if (err != ESP_OK) {
 		ring(px_amber);
 		return;

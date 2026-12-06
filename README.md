@@ -120,6 +120,22 @@ self-test. Then the ring shows the link.
 | Red | Link down |
 | Amber | The 10BASE-T1S interface did not start. The log says why |
 
+## Console
+
+The XIAO's USB port also takes commands, for tests on the bus. Open it
+with `pio device monitor` or another serial terminal. The prompt is
+`node>`. End each command with Enter.
+
+| Command | What it does |
+|---|---|
+| `stop` | Stops the 10BASE-T1S interface. The node no longer sends or takes frames on the bus, as if it were unplugged, and the ring turns red |
+| `start` | Starts the interface again. The ring turns yellow once the link is up |
+| `help` | Lists the commands |
+
+While the interface is stopped, the MAC-PHY keeps its settings and its
+PLCA node ID, and the node stays powered. So `start` brings the node
+back without a reset.
+
 ## Checking the node on the bus
 
 Put the node on a bus with at least one other node, one of them the
