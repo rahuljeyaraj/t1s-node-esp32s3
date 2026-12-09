@@ -20,6 +20,12 @@
  * The PLCA node ID comes from the setting "PLCA node ID", unless the
  * console's "plca" stored another one in NVS. The PHY takes a new one at
  * once, so the node can leave and join PLCA while it runs.
+ *
+ * The lan865x component does not read the MAC-PHY's status registers,
+ * so it does not see the chip stop sending. The node watches what the
+ * component's transmit returns instead. When it refuses every frame for
+ * lack of transmit credits for T1S_STALL_MS, a task pulses RESET_N and
+ * sets the chip up again, with the same steps as at start-up.
  */
 
 #include <stdbool.h>
@@ -38,6 +44,8 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_rom_sys.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "nvs.h"
 #include "sdkconfig.h"
 #include "t1s.h"
@@ -67,6 +75,21 @@
  * many times over.
  */
 #define T1S_RESET_WAIT_MS 50
+/*
+ * The stall watch. While the MAC-PHY waits for a busy bus, it holds its
+ * frames and refuses new ones, so a short run of refused frames is
+ * normal. A run of T1S_STALL_MS means the chip no longer sends.
+ */
+#define T1S_STALL_MS	  2000
+#define T1S_STALL_POLL_MS 500
+#define T1S_STALL_STACK	  4096
+#define T1S_STALL_PRIO	  5
+/*
+ * The wait between stopping the interface and the reset. When the
+ * interface stops, the network stack takes its multicast groups out of
+ * the MAC's filter over SPI. That takes a few milliseconds.
+ */
+#define T1S_STOP_WAIT_MS 100
 
 static const char tag[] = "t1s";
 
@@ -75,6 +98,24 @@ static void (*link_fn)(bool up);
 /* The interface, set once t1s_init() has started it. */
 static esp_eth_handle_t t1s_eth;
 static uint8_t t1s_addr[T1S_MAC_LEN];
+
+/* The drivers under the interface, for the reset after a stall. */
+static esp_eth_mac_t *t1s_mac_drv;
+static esp_eth_phy_t *t1s_phy_drv;
+/* The component's transmit, which t1s_transmit() calls. */
+typedef esp_err_t mac_transmit_fn(esp_eth_mac_t *mac, uint8_t *buf,
+    uint32_t len);
+static mac_transmit_fn *mac_transmit;
+
+/*
+ * The refused frames since the last frame the chip took, and when the
+ * first and the latest of them were refused. Under stall_lock: frames
+ * come from the network stack's task and the lanes' task.
+ */
+static portMUX_TYPE stall_lock = portMUX_INITIALIZER_UNLOCKED;
+static uint32_t refused_n;
+static TickType_t refused_first;
+static TickType_t refused_last;
 
 /* The PLCA node ID in use, and whether it came from NVS. */
 static uint8_t plca_id = CONFIG_NODE_PLCA_ID;
@@ -347,6 +388,56 @@ mmd_misc_read(esp_eth_handle_t eth, uint16_t reg, uint32_t *val)
 }
 
 /*
+ * The MAC driver's transmit, in place of the component's: calls it and
+ * keeps count of the frames refused for lack of transmit credits
+ * (ESP_ERR_NO_MEM) since the last frame the chip took.
+ */
+static esp_err_t
+t1s_transmit(esp_eth_mac_t *mac, uint8_t *buf, uint32_t len)
+{
+	esp_err_t err;
+
+	err = mac_transmit(mac, buf, len);
+	taskENTER_CRITICAL(&stall_lock);
+	if (err == ESP_OK)
+		refused_n = 0;
+	else if (err == ESP_ERR_NO_MEM) {
+		refused_last = xTaskGetTickCount();
+		if (refused_n++ == 0)
+			refused_first = refused_last;
+	}
+	taskEXIT_CRITICAL(&stall_lock);
+	return (err);
+}
+
+/*
+ * Gives the MAC-PHY MAC address mac, the multicast group of t1s_take()
+ * and PLCA, after the driver set it up.
+ */
+static esp_err_t
+chip_setup(esp_eth_handle_t eth, const uint8_t *mac)
+{
+	esp_err_t err;
+
+	err = esp_eth_ioctl(eth, ETH_CMD_S_MAC_ADDR, (void *)mac);
+	if (err != ESP_OK)
+		return (err);
+	/*
+	 * The MAC takes a multicast frame only if the group passes its hash
+	 * filter (MAC_HRB and MAC_HRT).
+	 */
+	if (take_fn != NULL && (take_group[0] & 0x01) != 0) {
+		err = esp_eth_ioctl(eth, ETH_CMD_ADD_MAC_FILTER, take_group);
+		if (err != ESP_OK) {
+			ESP_LOGE(tag, "multicast filter: %s",
+			    esp_err_to_name(err));
+			return (err);
+		}
+	}
+	return (plca_setup(eth, plca_id));
+}
+
+/*
  * Sets up the SPI bus and the MAC-PHY, with MAC address mac and PLCA.
  * *absent is set when the driver could not be installed, which is what
  * happens when no MAC-PHY answers on the bus.
@@ -398,6 +489,8 @@ eth_setup(const uint8_t *mac, esp_eth_handle_t *ethp, bool *absent)
 	phy_drv = esp_eth_phy_new_lan865x(&phy_cfg);
 	if (phy_drv == NULL)
 		return (ESP_FAIL);
+	mac_transmit = mac_drv->transmit;
+	mac_drv->transmit = t1s_transmit;
 	eth_cfg = (esp_eth_config_t)ETH_DEFAULT_CONFIG(mac_drv, phy_drv);
 	err = esp_eth_driver_install(&eth_cfg, ethp);
 	if (err != ESP_OK) {
@@ -413,23 +506,9 @@ eth_setup(const uint8_t *mac, esp_eth_handle_t *ethp, bool *absent)
 		*absent = true;
 		return (err);
 	}
-
-	err = esp_eth_ioctl(*ethp, ETH_CMD_S_MAC_ADDR, (void *)mac);
-	if (err != ESP_OK)
-		return (err);
-	/*
-	 * The MAC takes a multicast frame only if the group passes its hash
-	 * filter (MAC_HRB and MAC_HRT).
-	 */
-	if (take_fn != NULL && (take_group[0] & 0x01) != 0) {
-		err = esp_eth_ioctl(*ethp, ETH_CMD_ADD_MAC_FILTER, take_group);
-		if (err != ESP_OK) {
-			ESP_LOGE(tag, "multicast filter: %s",
-			    esp_err_to_name(err));
-			return (err);
-		}
-	}
-	return (plca_setup(*ethp, plca_id));
+	t1s_mac_drv = mac_drv;
+	t1s_phy_drv = phy_drv;
+	return (chip_setup(*ethp, mac));
 }
 
 /*
@@ -506,6 +585,89 @@ on_eth_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 }
 
 /*
+ * Returns true, with the number of refused frames in *n, when every
+ * frame the node tried to send over the last T1S_STALL_MS or more was
+ * refused. A node with nothing to send is never taken as stalled.
+ */
+static bool
+stall_seen(uint32_t *n)
+{
+	bool seen;
+
+	taskENTER_CRITICAL(&stall_lock);
+	*n = refused_n;
+	seen = refused_n >= 2 &&
+	    refused_last - refused_first >= pdMS_TO_TICKS(T1S_STALL_MS);
+	taskEXIT_CRITICAL(&stall_lock);
+	return (seen);
+}
+
+static void
+stall_clear(void)
+{
+	taskENTER_CRITICAL(&stall_lock);
+	refused_n = 0;
+	taskEXIT_CRITICAL(&stall_lock);
+}
+
+/*
+ * Resets the MAC-PHY and sets it up again with the steps of start-up:
+ * the pulse on RESET_N, the MAC and PHY drivers' set-up, then
+ * chip_setup(). The interface is stopped meanwhile, so the link goes
+ * down and comes up again.
+ *
+ * Returns ESP_OK, ESP_ERR_INVALID_STATE, doing nothing, when the
+ * interface is stopped already (the console's "stop"), or the error of
+ * the step that failed.
+ */
+static esp_err_t
+chip_reset(void)
+{
+	esp_err_t err, start_err;
+
+	err = esp_eth_stop(t1s_eth);
+	stall_clear();
+	if (err != ESP_OK)
+		return (err);
+	vTaskDelay(pdMS_TO_TICKS(T1S_STOP_WAIT_MS));
+	err = t1s_phy_drv->reset_hw(t1s_phy_drv);
+	if (err == ESP_OK)
+		err = t1s_mac_drv->init(t1s_mac_drv);
+	if (err == ESP_OK)
+		err = t1s_phy_drv->init(t1s_phy_drv);
+	if (err == ESP_OK)
+		err = chip_setup(t1s_eth, t1s_addr);
+	start_err = esp_eth_start(t1s_eth);
+	return (err != ESP_OK ? err : start_err);
+}
+
+/*
+ * The stall watch: resets the MAC-PHY when stall_seen(). A reset that
+ * fails is tried again when the next frames are refused.
+ */
+static void
+stall_task(void *arg)
+{
+	uint32_t n;
+	esp_err_t err;
+
+	(void)arg;
+	for (;;) {
+		vTaskDelay(pdMS_TO_TICKS(T1S_STALL_POLL_MS));
+		if (!stall_seen(&n))
+			continue;
+		ESP_LOGW(tag, "MAC-PHY refused %lu frames: reset",
+		    (unsigned long)n);
+		err = chip_reset();
+		if (err == ESP_OK)
+			ESP_LOGI(tag, "the MAC-PHY is set up again");
+		else if (err != ESP_ERR_INVALID_STATE)
+			ESP_LOGE(tag, "MAC-PHY reset: %s",
+			    esp_err_to_name(err));
+	}
+}
+
+/*
  * Asks for the frames of EtherType ethertype: t1s_input() hands each to
  * fn, in the MAC driver's receive task, instead of to the network stack.
  * fn must not block. A multicast group lets frames to that address
@@ -575,6 +737,10 @@ t1s_init(void (*on_link)(bool up))
 	memcpy(t1s_addr, mac, T1S_MAC_LEN);
 	t1s_eth = eth;
 	ESP_LOGI(tag, "up: %s, MAC %s", CONFIG_NODE_IP, CONFIG_NODE_MAC);
+	/* The interface works without the watch, so its failure is logged. */
+	if (xTaskCreate(stall_task, "t1s_stall", T1S_STALL_STACK, NULL,
+		T1S_STALL_PRIO, NULL) != pdPASS)
+		ESP_LOGE(tag, "no stall watch: out of memory");
 	return (ESP_OK);
 }
 

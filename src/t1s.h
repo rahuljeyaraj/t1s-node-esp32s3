@@ -8,7 +8,8 @@
  * and a static IPv4 address on the ESP-IDF network stack, so that the
  * node answers ping. The interface can be stopped and started again, so
  * that the node leaves the bus while it stays powered. PLCA can be turned
- * on and off while the node runs, and the choice is kept in NVS.
+ * on and off while the node runs, and the choice is kept in NVS. When the
+ * MAC-PHY stops taking frames to send, it is reset and set up again.
  *
  * Frames of one EtherType can be taken below the network stack and
  * sent as whole Ethernet frames, for the lanes' IEEE 1722 packets.

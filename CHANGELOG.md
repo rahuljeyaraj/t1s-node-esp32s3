@@ -65,5 +65,9 @@ The first release.
 - Console command `plca`, which turns PLCA on or off, or gives the node
   another PLCA node ID, while the node runs. The node keeps the choice
   in flash. `plca` alone shows whether the coordinator's BEACONs arrive.
+- A watch on the MAC-PHY. When the chip refuses every frame for 2 s,
+  the node resets it and sets it up again, as at start-up. The link
+  goes down and up again. The lan865x component reads none of the
+  chip's status registers, so it does not see the chip stop sending.
 - Host tests of the IEEE 1722 codec, the lanes and the grid layout,
   run by CI.
