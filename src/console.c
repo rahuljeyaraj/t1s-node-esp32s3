@@ -11,6 +11,8 @@
  * the commands. "help" lists them. The log goes to the same port.
  */
 
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +26,7 @@
 #include "grid.h"
 #include "lanes.h"
 #include "lanes_task.h"
+#include "music_task.h"
 #include "sdkconfig.h"
 #include "t1s.h"
 
@@ -316,6 +319,72 @@ cmd_fill(int argc, char **argv)
 	return (0);
 }
 
+/* Prints frames at rate as minutes and seconds. */
+static void
+print_mmss(uint32_t frames, uint32_t rate)
+{
+	uint32_t s = frames / rate;
+
+	printf("%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
+}
+
+static void
+music_print(void)
+{
+	struct music_counts c;
+	const char *why;
+
+	why = music_get(&c);
+	if (why != NULL) {
+		printf("music: no track; %s\n", why);
+		return;
+	}
+	printf("music: %s, ", c.on ? "on" : "off");
+	print_mmss(c.pos, c.track.rate);
+	printf(" of ");
+	print_mmss(c.track.frames, c.track.rate);
+	printf(" at %lu Hz", (unsigned long)c.track.rate);
+	if (c.on)
+		printf(" to %s:%d", CONFIG_NODE_MUSIC_IP,
+		    CONFIG_NODE_MUSIC_PORT);
+	printf(", %lu sent, %lu refused, %lu stalls\n", (unsigned long)c.sent,
+	    (unsigned long)c.refused, (unsigned long)c.stalls);
+}
+
+/*
+ * music              the state and the counts
+ * music on           the track from its beginning, again and again
+ * music off          stop
+ */
+static int
+cmd_music(int argc, char **argv)
+{
+	esp_err_t err;
+	bool on;
+
+	if (argc == 1) {
+		music_print();
+		return (0);
+	}
+	if (argc != 2 ||
+	    (strcmp(argv[1], "on") != 0 && strcmp(argv[1], "off") != 0)) {
+		printf("music: say on or off\n");
+		return (1);
+	}
+	on = strcmp(argv[1], "on") == 0;
+	err = music_set(on);
+	if (err == ESP_ERR_NOT_FOUND) {
+		music_print();
+		return (1);
+	}
+	if (err != ESP_OK) {
+		printf("music: %s\n", esp_err_to_name(err));
+		return (1);
+	}
+	music_print();
+	return (0);
+}
+
 static const esp_console_cmd_t cmds[] = {
 	{
 	    .command = "stop",
@@ -362,6 +431,14 @@ static const esp_console_cmd_t cmds[] = {
 		    "datagrams to the setting Filler address at this rate on "
 		    "the bus, 1 to 10000 kbit/s, or stop",
 	    .func = cmd_fill,
+	},
+	{
+	    .command = "music",
+	    .hint = "[on | off]",
+	    .help = "Show the music's state and counts, or stream the track "
+		    "in flash to the setting Music address from its "
+		    "beginning, again and again, or stop",
+	    .func = cmd_music,
 	},
 };
 
