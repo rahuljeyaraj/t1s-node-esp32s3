@@ -276,8 +276,9 @@ is quiet.
 ## When the MAC-PHY stops sending
 
 The node watches the MAC-PHY. When the chip refuses every frame the
-node tries to send for 2 s, the node resets it and sets it up again, as
-at start-up. This takes about a quarter of a second. The link goes down
+node tries to send for 2 s, or refuses at least 100 in 2 s and takes
+fewer than one in a hundred, the node resets it and sets it up again,
+as at start-up. This takes about a quarter of a second. The link goes down
 and up again, so the ring turns red for a moment, then yellow. The log
 on the serial port says `MAC-PHY refused N frames: reset`, then
 `the MAC-PHY is set up again`.
