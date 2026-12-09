@@ -162,6 +162,24 @@ config NODE_FILL_PORT
 
 endmenu
 
+menu "Music"
+
+config NODE_MUSIC_IP
+	string "Music address"
+	default "192.0.2.1"
+	help
+	  The IPv4 address the console's "music" streams the track to: the
+	  Pi, where music-rx of qnx-demo-app plays it.
+
+config NODE_MUSIC_PORT
+	int "Music port"
+	range 1 65535
+	default 50020
+	help
+	  music-rx's UDP port.
+
+endmenu
+
 menu "Pixels"
 
 config NODE_PX_RING

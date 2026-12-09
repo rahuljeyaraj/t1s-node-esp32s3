@@ -12,7 +12,9 @@ other nodes can ping it. The pixel chain is a ring followed by a grid.
 The ring shows the state of the link, or a colour that another node on
 the bus sends in a UDP message. The grid shows this node's half of the
 lanes: colours that flow to and from a CAN node's grid, one CAN frame
-per column, through a gateway between the two buses.
+per column, through a gateway between the two buses. For tests of the
+bus, the node can also stream a track of music from its flash to a
+Raspberry Pi, and fill the bus with datagrams.
 
 The firmware uses ESP-IDF and is built with PlatformIO. The MAC-PHY
 driver is Espressif's
@@ -89,6 +91,11 @@ pio device monitor          # the log
 ESP-IDF does not build in a path that contains a space. Clone the
 repository into a path without one.
 
+The upload also writes the partition table,
+[partitions.csv](partitions.csv). Its partition `music` holds the track
+of the console's `music`, which is written once on its own (see
+"The music"). An upload of the firmware leaves the track in place.
+
 ## Settings
 
 `pio run -t menuconfig` shows the settings in the menu "T1S node". The
@@ -113,6 +120,8 @@ defaults match the wiring above.
 | The CAN node's grid stands right of this one | yes | In the menu "Lanes" |
 | Destination MAC address of the IEEE 1722 packets | `91:e0:f0:00:01:00` | In the menu "Lanes". The gateway's `t1s_dst` |
 | can_bus_id of the IEEE 1722 packets | 1 | In the menu "Lanes". The gateway's `bus_id` |
+| Filler address and port | `192.0.2.99`, 50030 | In the menu "Bus filler". Where `fill` sends to. The address must resolve, and no node may take it |
+| Music address and port | `192.0.2.1`, 50020 | In the menu "Music". Where `music` streams to: music-rx on the Pi |
 
 Every node on a PLCA bus needs its own node ID, and exactly one node is
 the coordinator, with ID 0. By default this node is a follower, so
@@ -261,6 +270,12 @@ with `pio device monitor` or another serial terminal. The prompt is
 | `plca off` | Turns PLCA off. The node uses CSMA/CD |
 | `plca on` | Turns PLCA on with the setting "PLCA node ID" |
 | `plca <ID>` | Turns PLCA on with node ID 0 to 254 |
+| `fill <kbit/s>` | Sends 1472-byte UDP datagrams to the setting "Filler address" at this rate on the bus, 1 to 10000 kbit/s, headers included |
+| `fill off` | Stops the datagrams |
+| `fill` | Shows the rate, and the counts of datagrams sent and refused |
+| `music on` | Streams the track in flash to the setting "Music address", from its beginning, again and again (see "The music") |
+| `music off` | Stops the music |
+| `music` | Shows whether the music is on, where it is in the track, and the counts of packets sent and refused |
 | `help` | Lists the commands |
 
 While the interface is stopped, the MAC-PHY keeps its settings and its
@@ -272,6 +287,65 @@ node keeps it in flash and uses it at the next start too. `plca on`
 forgets it, and the node goes back to the setting. A node with PLCA
 off still works on a bus with PLCA. It sends with CSMA/CD when the bus
 is quiet.
+
+`fill` keeps the bus busy, for tests of how the other nodes fare next
+to a node that sends without pause. The datagrams go to an address that
+no node takes. The Pi in
+[qnx-demo-app](https://github.com/rahuljeyaraj/qnx-demo-app) answers
+ARP for the default, 192.0.2.99, with a MAC address that nobody has, so
+every MAC-PHY on the bus drops the frames. "sent" counts the datagrams
+the network stack took, and "refused" the ones it had no room for. The
+node gets about 5600 kbit/s through the SPI link to its MAC-PHY.
+
+## The music
+
+The node streams a track of music to music-rx, which plays it on the Pi
+of [qnx-demo-app](https://github.com/rahuljeyaraj/qnx-demo-app). It
+sends the same packets as that repository's `tools/music-send.py` on a
+laptop, 5 ms of music in each, described in its `docs/usage.md`. So in
+the demo's PLCA scene the node's music shares the bus with a large
+download from the laptop.
+
+The track is kept in the partition `music`, 6 MB from address
+0x200000. It is mono, 16-bit, at 44100 or 48000 Hz, so the partition
+holds 65 s of music at 48000 Hz. A stereo track of 38 s would not fit.
+Each packet carries every frame in both channels.
+
+Write the track once, from a WAV file of 16-bit PCM at 44100 or
+48000 Hz, mono or stereo. First turn it into the partition's contents.
+A stereo file is mixed down to mono:
+
+```sh
+python tools/music-image.py track.wav .pio/music.bin
+```
+
+Then close the serial monitor and write the file into the flash:
+
+```sh
+pio pkg exec -p tool-esptoolpy -- esptool.py --chip esp32s3 write_flash 0x200000 .pio/music.bin
+```
+
+esptool finds the node's port by itself. `--port COM6` before
+`write_flash` names it. The node starts again afterwards.
+
+Then, on the console:
+
+```
+node> music on
+music: on, 0:00 of 0:38 at 48000 Hz to 192.0.2.1:50020, 0 sent, 0 refused, 0 stalls
+node> music
+music: on, 0:13 of 0:38 at 48000 Hz to 192.0.2.1:50020, 2646 sent, 0 refused, 0 stalls
+node> music off
+music: off, 0:14 of 0:38 at 48000 Hz, 2856 sent, 0 refused, 0 stalls
+```
+
+"sent" counts the packets the network stack took, and "refused" the
+ones the MAC-PHY had no room for. A refused packet is not sent again.
+The music goes on, and music-rx counts the packet lost. "stalls" counts
+the times the node fell more than 0.2 s behind. It then goes on from
+there, rather than sending all the music it missed at once. Without a
+track, `music` says why, for example
+`music: no track; the partition music holds no track`.
 
 ## When the MAC-PHY stops sending
 

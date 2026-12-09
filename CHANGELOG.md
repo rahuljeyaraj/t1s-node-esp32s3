@@ -70,5 +70,18 @@ The first release.
   the node resets it and sets it up again, as at start-up. The link
   goes down and up again. The lan865x component reads none of the
   chip's status registers, so it does not see the chip stop sending.
-- Host tests of the IEEE 1722 codec, the lanes and the grid layout,
-  run by CI.
+- Console command `fill`, a bus filler. `fill <kbit/s>` sends UDP
+  datagrams at that rate on the bus to an address that no node takes,
+  for tests of how the other nodes fare next to a node that sends
+  without pause. `fill` alone prints the counts of datagrams sent and
+  refused. Settings in the menu "Bus filler".
+- Console command `music`, which streams a track of music from the
+  flash to music-rx of qnx-demo-app, in the packets of its music
+  stream, again and again until `music off`. The track is mono and is
+  kept in a partition of its own, `music`, of 6 MB, which holds 65 s at
+  48000 Hz. `tools/music-image.py` turns a WAV file into the
+  partition's contents. Settings in the menu "Music".
+- The node's own partition table, `partitions.csv`, with the partition
+  `music`. NVS stays where it was, so the node keeps its settings.
+- Host tests of the IEEE 1722 codec, the lanes, the grid layout and the
+  music's packets, run by CI.

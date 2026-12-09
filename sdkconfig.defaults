@@ -7,6 +7,11 @@
 # The XIAO ESP32S3 has 8 MB of flash.
 CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 
+# The node's own partition table, with the partition music. PlatformIO
+# takes it from board_build.partitions in platformio.ini.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
 # Millisecond ticks, so that short delays are not rounded down to zero.
 CONFIG_FREERTOS_HZ=1000
 
