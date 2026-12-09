@@ -66,6 +66,7 @@ The first release.
   another PLCA node ID, while the node runs. The node keeps the choice
   in flash. `plca` alone shows whether the coordinator's BEACONs arrive.
 - A watch on the MAC-PHY. When the chip refuses every frame for 2 s,
+  or at least 100 in 2 s while it takes fewer than one in a hundred,
   the node resets it and sets it up again, as at start-up. The link
   goes down and up again. The lan865x component reads none of the
   chip's status registers, so it does not see the chip stop sending.

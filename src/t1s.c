@@ -24,8 +24,9 @@
  * The lan865x component does not read the MAC-PHY's status registers,
  * so it does not see the chip stop sending. The node watches what the
  * component's transmit returns instead. When it refuses every frame for
- * lack of transmit credits for T1S_STALL_MS, a task pulses RESET_N and
- * sets the chip up again, with the same steps as at start-up.
+ * lack of transmit credits for T1S_STALL_MS, or takes almost none of
+ * many, a task pulses RESET_N and sets the chip up again, with the same
+ * steps as at start-up.
  */
 
 #include <stdbool.h>
@@ -78,10 +79,15 @@
 /*
  * The stall watch. While the MAC-PHY waits for a busy bus, it holds its
  * frames and refuses new ones, so a short run of refused frames is
- * normal. A run of T1S_STALL_MS means the chip no longer sends.
+ * normal. A run of T1S_STALL_MS means the chip no longer sends. So does
+ * a window of T1S_STALL_MS with at least T1S_STALL_REFUSED refused
+ * frames and fewer than one in T1S_STALL_RATIO taken. A stalled chip
+ * takes a frame now and then, which ends a run.
  */
 #define T1S_STALL_MS	  2000
 #define T1S_STALL_POLL_MS 500
+#define T1S_STALL_REFUSED 100
+#define T1S_STALL_RATIO	  100
 #define T1S_STALL_STACK	  4096
 #define T1S_STALL_PRIO	  5
 /*
@@ -116,6 +122,9 @@ static portMUX_TYPE stall_lock = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t refused_n;
 static TickType_t refused_first;
 static TickType_t refused_last;
+/* The frames taken and refused in the stall task's current window. */
+static uint32_t win_taken;
+static uint32_t win_refused;
 
 /* The PLCA node ID in use, and whether it came from NVS. */
 static uint8_t plca_id = CONFIG_NODE_PLCA_ID;
@@ -399,12 +408,14 @@ t1s_transmit(esp_eth_mac_t *mac, uint8_t *buf, uint32_t len)
 
 	err = mac_transmit(mac, buf, len);
 	taskENTER_CRITICAL(&stall_lock);
-	if (err == ESP_OK)
+	if (err == ESP_OK) {
 		refused_n = 0;
-	else if (err == ESP_ERR_NO_MEM) {
+		win_taken++;
+	} else if (err == ESP_ERR_NO_MEM) {
 		refused_last = xTaskGetTickCount();
 		if (refused_n++ == 0)
 			refused_first = refused_last;
+		win_refused++;
 	}
 	taskEXIT_CRITICAL(&stall_lock);
 	return (err);
@@ -585,12 +596,15 @@ on_eth_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 }
 
 /*
- * Returns true, with the number of refused frames in *n, when every
- * frame the node tried to send over the last T1S_STALL_MS or more was
- * refused. A node with nothing to send is never taken as stalled.
+ * Returns true, with the number of refused frames in *n, when the chip
+ * no longer sends: every frame the node tried to send over the last
+ * T1S_STALL_MS or more was refused, or, with window_end, the window that
+ * ends now holds T1S_STALL_REFUSED refused frames or more and fewer than
+ * one in T1S_STALL_RATIO taken. window_end starts the next window. A
+ * node with nothing to send is never taken as stalled.
  */
 static bool
-stall_seen(uint32_t *n)
+stall_seen(bool window_end, uint32_t *n)
 {
 	bool seen;
 
@@ -598,6 +612,15 @@ stall_seen(uint32_t *n)
 	*n = refused_n;
 	seen = refused_n >= 2 &&
 	    refused_last - refused_first >= pdMS_TO_TICKS(T1S_STALL_MS);
+	if (window_end) {
+		if (win_refused >= T1S_STALL_REFUSED &&
+		    (uint64_t)win_taken * T1S_STALL_RATIO < win_refused) {
+			seen = true;
+			*n = win_refused;
+		}
+		win_taken = 0;
+		win_refused = 0;
+	}
 	taskEXIT_CRITICAL(&stall_lock);
 	return (seen);
 }
@@ -607,6 +630,8 @@ stall_clear(void)
 {
 	taskENTER_CRITICAL(&stall_lock);
 	refused_n = 0;
+	win_taken = 0;
+	win_refused = 0;
 	taskEXIT_CRITICAL(&stall_lock);
 }
 
@@ -648,14 +673,20 @@ chip_reset(void)
 static void
 stall_task(void *arg)
 {
+	unsigned polls = 0;
 	uint32_t n;
+	bool window_end;
 	esp_err_t err;
 
 	(void)arg;
 	for (;;) {
 		vTaskDelay(pdMS_TO_TICKS(T1S_STALL_POLL_MS));
-		if (!stall_seen(&n))
+		window_end = ++polls * T1S_STALL_POLL_MS >= T1S_STALL_MS;
+		if (window_end)
+			polls = 0;
+		if (!stall_seen(window_end, &n))
 			continue;
+		polls = 0;
 		ESP_LOGW(tag, "MAC-PHY refused %lu frames: reset",
 		    (unsigned long)n);
 		err = chip_reset();
