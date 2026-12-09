@@ -45,6 +45,7 @@
 struct lanes_conf {
 	uint32_t lane_ms; /* time of one lane step */
 	bool can_right;	  /* the CAN node's grid is right of this one */
+	uint32_t seed;	  /* seeds the waves' random colours */
 };
 
 struct lanes_stats {
@@ -78,6 +79,7 @@ struct lanes {
 	uint8_t out_seq;
 	uint8_t out_wave; /* the colour of the wave that enters */
 	uint8_t out_step; /* that wave's columns already in */
+	uint32_t rand;	  /* picks the next wave's colour */
 
 	struct lanes_stats stats;
 	uint32_t events;

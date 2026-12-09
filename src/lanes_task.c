@@ -22,8 +22,10 @@
 #include <string.h>
 
 #include "acf.h"
+#include "bootloader_random.h"
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "frames.h"
 #include "freertos/FreeRTOS.h"
@@ -354,6 +356,15 @@ lanes_task_start(void)
 #ifdef CONFIG_NODE_CAN_RIGHT
 	conf.can_right = true;
 #endif
+	/*
+	 * Without Wi-Fi or Bluetooth, esp_random() gives true random numbers
+	 * only while the internal entropy source is on. The node uses no
+	 * radio and no ADC, so it may turn the source on here. Each start
+	 * then gives the waves another order of colours.
+	 */
+	bootloader_random_enable();
+	conf.seed = esp_random();
+	bootloader_random_disable();
 	lanes_init(&lanes, &conf);
 	if (xTaskCreate(lanes_task, "lanes", TASK_STACK, NULL, TASK_PRIO,
 		NULL) != pdPASS) {
