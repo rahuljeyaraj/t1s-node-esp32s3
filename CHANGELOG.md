@@ -45,9 +45,10 @@ The first release.
   starts and stops the lanes. The gateway's substitute frame fills the
   incoming lane with red until real columns come again.
 - The outgoing lane is a train of waves: one colour over a grid's width,
-  dim at both ends and bright in the middle (a raised cosine), then the
-  next colour of green, cyan, blue, violet, purple and yellow. This node
-  starts at green, the CAN node at violet. No wave is red, orange or
+  dim at both ends and bright in the middle (a raised cosine). Each wave
+  takes one of green, cyan, blue, violet, purple and yellow at random,
+  never the colour of the wave before. The ESP32-S3's random number
+  generator seeds the picks at each start. No wave is red, orange or
   pink, so red still means a node went quiet. LANE_T1S carries each
   column at the wave's brightness.
 - The lanes' CAN frames travel as IEEE 1722 packets (NTSCF with ACF CAN

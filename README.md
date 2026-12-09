@@ -186,11 +186,12 @@ width of one grid. It is dim at both ends and bright in the middle, so
 the eye follows one colour from one grid to the other. Column `i` of a
 wave, 0 to 7, has its colour at the brightness
 `0.5 - 0.5 * cos(2 * pi * (i + 0.5) / 8)`, a raised cosine. Each wave
-has the next colour of green, cyan, blue, violet, purple and yellow,
-and green follows yellow. This node starts at green and the CAN node at
-violet, half the list away, so the two lanes show different colours.
-No wave is red, orange or pink, because red means that a node went
-quiet.
+has one of six colours, green, cyan, blue, violet, purple or yellow.
+The node picks it at random and never takes the colour of the wave
+before. At start-up the node seeds its picks from the ESP32-S3's random
+number generator. So every start gives another order of colours, and
+the CAN node picks its own. No wave is red, orange or pink, because red
+means that a node went quiet.
 
 A LANE_T1S frame carries the column's colour at the wave's brightness,
 so the CAN node and any screen that shows the frames show the same

@@ -5,5 +5,6 @@ idf_component_register(
     SRCS "acf.c" "console.c" "grid.c" "lanes.c" "lanes_task.c" "main.c"
          "pixels.c" "ring.c" "t1s.c" "udp.c"
     INCLUDE_DIRS "."
-    REQUIRES console esp_driver_gpio esp_driver_rmt esp_driver_spi esp_eth
-             esp_event esp_hw_support esp_netif esp_timer lwip nvs_flash)
+    REQUIRES bootloader_support console esp_driver_gpio esp_driver_rmt
+             esp_driver_spi esp_eth esp_event esp_hw_support esp_netif
+             esp_timer lwip nvs_flash)
