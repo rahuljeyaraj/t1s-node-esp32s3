@@ -18,6 +18,7 @@
 #include "console.h"
 #include "esp_console.h"
 #include "esp_err.h"
+#include "fill.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "grid.h"
@@ -259,6 +260,62 @@ cmd_plca(int argc, char **argv)
 	return (0);
 }
 
+static void
+fill_print(void)
+{
+	struct fill_counts c;
+
+	fill_get(&c);
+	if (c.kbit_s == 0)
+		printf("fill: off");
+	else
+		printf("fill: %lu kbit/s to %s:%d", (unsigned long)c.kbit_s,
+		    CONFIG_NODE_FILL_IP, CONFIG_NODE_FILL_PORT);
+	printf(", %lu sent, %lu refused\n", (unsigned long)c.sent,
+	    (unsigned long)c.refused);
+}
+
+/*
+ * fill               the filler's state and counts
+ * fill <kbit/s>      send at this rate on the bus, 1 to FILL_MAX_KBIT
+ * fill off           stop
+ */
+static int
+cmd_fill(int argc, char **argv)
+{
+	unsigned long kbit;
+	char *end;
+	esp_err_t err;
+
+	if (argc == 1) {
+		fill_print();
+		return (0);
+	}
+	if (argc != 2) {
+		printf("fill: say off or a rate from 1 to %d kbit/s\n",
+		    FILL_MAX_KBIT);
+		return (1);
+	}
+	if (strcmp(argv[1], "off") == 0) {
+		kbit = 0;
+	} else {
+		kbit = strtoul(argv[1], &end, 10);
+		if (end == argv[1] || *end != '\0' || kbit == 0 ||
+		    kbit > FILL_MAX_KBIT) {
+			printf("fill: say off or a rate from 1 to %d kbit/s\n",
+			    FILL_MAX_KBIT);
+			return (1);
+		}
+	}
+	err = fill_set((uint32_t)kbit);
+	if (err != ESP_OK) {
+		printf("fill: %s\n", esp_err_to_name(err));
+		return (1);
+	}
+	fill_print();
+	return (0);
+}
+
 static const esp_console_cmd_t cmds[] = {
 	{
 	    .command = "stop",
@@ -297,6 +354,14 @@ static const esp_console_cmd_t cmds[] = {
 		"ID, off (CSMA/CD), or on with another node ID. The node "
 		"takes it at once and keeps it for the next start",
 	    .func = cmd_plca,
+	},
+	{
+	    .command = "fill",
+	    .hint = "[off | <kbit/s>]",
+	    .help = "Show the bus filler's state and counts, or send UDP "
+		    "datagrams to the setting Filler address at this rate on "
+		    "the bus, 1 to 10000 kbit/s, or stop",
+	    .func = cmd_fill,
 	},
 };
 

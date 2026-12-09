@@ -145,6 +145,23 @@ config NODE_ACF_BUS_ID
 
 endmenu
 
+menu "Bus filler"
+
+config NODE_FILL_IP
+	string "Filler address"
+	default "192.0.2.99"
+	help
+	  The IPv4 address the console's "fill" sends to. It must resolve,
+	  and no node may take it. The Pi in qnx-demo-app answers ARP for
+	  192.0.2.99 with a MAC address that nobody has.
+
+config NODE_FILL_PORT
+	int "Filler port"
+	range 1 65535
+	default 50030
+
+endmenu
+
 menu "Pixels"
 
 config NODE_PX_RING
