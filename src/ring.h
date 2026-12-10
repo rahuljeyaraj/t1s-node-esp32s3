@@ -4,12 +4,12 @@
  */
 
 /*
- * What the ring shows: the link, or a colour sent over the bus.
+ * What the ring shows: a colour sent over the bus, or the link.
  *
- * The ring shows the link from start-up on: yellow when it is up, red
- * when it is down, and amber when the interface did not start. A colour
- * from a RING_SET (udp.c, docs/frames.md) takes its place until the link
- * next goes up or down, or a RING_SET asks for the link again.
+ * The ring is dark from start-up on. A RING_SET (udp.c, docs/frames.md)
+ * sets its colour, or asks for the link: yellow when it is up, red when
+ * it is down. Either stays until the next RING_SET. When the interface
+ * did not start, the ring shows amber.
  *
  * Safe to call from any task once pixels_start() has run.
  */

@@ -8,7 +8,7 @@ and nothing else.
 
   ring.py get                 print what the ring shows
   ring.py set ff8800          show a colour, as six hex digits
-  ring.py link                show the link again
+  ring.py link                show the link
   ring.py sweep [-r 25] [-s 5]
                               go round the colour wheel, like a finger
                               dragging on it, and sum up the answers
@@ -126,7 +126,7 @@ def main():
     sub.add_parser("get", help="print what the ring shows")
     p = sub.add_parser("set", help="show a colour")
     p.add_argument("rgb", help="the colour, as six hex digits, e.g. ff8800")
-    sub.add_parser("link", help="show the link again")
+    sub.add_parser("link", help="show the link")
     p = sub.add_parser("sweep", help="go round the colour wheel")
     p.add_argument("-r", "--rate", type=float, default=25.0,
                    help="RING_SETs a second (default 25)")
