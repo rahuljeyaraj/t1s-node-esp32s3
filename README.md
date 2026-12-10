@@ -61,8 +61,9 @@ is wired to it.
 The pixels draw their current from the XIAO's 5V pin, which comes from
 USB. The firmware scales every colour so that no channel goes above the
 setting "Brightest channel value" in the grid, and "Brightest channel
-value of the ring" in the ring. The grid's default, 160, is the highest
-for a chain fed from USB. The ring sits behind a diffuser and runs at
+value of the ring" in the ring. The grid's default is 64, a
+quarter of full, so that it does not burn out white on camera. Up to
+160 suits a chain fed from USB. The ring sits behind a diffuser and runs at
 full brightness: its 8 pixels draw much less than the grid's 64. For a
 brighter grid, give the chain its own 5 V supply and join its GND to
 the XIAO's GND.
@@ -114,7 +115,7 @@ defaults match the wiring above.
 | UDP port for the ring's colour | 50010 | See [docs/frames.md](docs/frames.md) |
 | Pixels in the ring | 8 | First in the chain |
 | Pixels in the grid | 64 | After the ring |
-| Brightest channel value | 160 | 1 to 255, for the grid. Higher only with a separate 5 V supply for the chain |
+| Brightest channel value | 64 | 1 to 255, for the grid. Higher only with a separate 5 V supply for the chain |
 | Brightest channel value of the ring | 255 | 1 to 255 |
 | Lane step in milliseconds | 125 | In the menu "Lanes". The same on the CAN node |
 | The CAN node's grid stands right of this one | yes | In the menu "Lanes" |

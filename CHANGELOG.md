@@ -27,8 +27,9 @@ The first release.
   the MAC and IPv4 addresses, PLCA, the pixel counts and the brightest
   channel values of the grid and the ring, in the menu "T1S node". The
   ring, behind a diffuser, runs at full brightness by default. The
-  grid's brightest channel value is 160 by default, the highest for a
-  chain fed from USB.
+  grid's brightest channel value is 64 by default, a quarter of full,
+  so that it does not burn out white on camera. Up to 160 suits a chain
+  fed from USB.
 - A console on the XIAO's USB port with the commands `stop` and
   `start`. They take the node off the bus and back while it stays
   powered, for tests of what the other nodes see.
