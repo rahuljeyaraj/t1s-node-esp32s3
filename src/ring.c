@@ -28,7 +28,8 @@ static const struct rgb px_yellow = { 255, 180, 0 };
 static SemaphoreHandle_t lock;
 static StaticSemaphore_t lock_mem;
 static enum ring_link link_now = RING_LINK_DOWN;
-static struct ring_state now = { RING_SHOWS_LINK, { 255, 0, 0 } };
+/* Dark from start-up on: a RING_SET lights the ring. */
+static struct ring_state now = { RING_SHOWS_COLOUR, { 0, 0, 0 } };
 
 /* Takes the lock, creating it at the first call. */
 static void
@@ -68,20 +69,22 @@ put(enum ring_shows shows, struct rgb c)
 }
 
 /*
- * The link went up or down, or the interface did not start. The ring
- * shows the link, also when it showed a colour. Called from the main
- * task.
+ * The link went up or down, or the interface did not start. A ring that
+ * shows the link shows the change. A ring that shows a colour keeps it,
+ * unless the interface did not start: then no RING_SET can come, so the
+ * ring shows amber. Called from the main task.
  */
 void
 ring_link(enum ring_link link)
 {
 	ring_lock();
 	link_now = link;
-	put(RING_SHOWS_LINK, link_colour(link));
+	if (now.shows == RING_SHOWS_LINK || link == RING_LINK_FAILED)
+		put(RING_SHOWS_LINK, link_colour(link));
 	xSemaphoreGive(lock);
 }
 
-/* Shows the link again, as at start-up. Called from any task. */
+/* Shows the link until a RING_SET sets a colour. Called from any task. */
 void
 ring_show_link(void)
 {
@@ -90,7 +93,10 @@ ring_show_link(void)
 	xSemaphoreGive(lock);
 }
 
-/* Shows the colour c until the link changes. Called from any task. */
+/*
+ * Shows the colour c until the next RING_SET. Black turns the ring off.
+ * Called from any task.
+ */
 void
 ring_colour(struct rgb c)
 {

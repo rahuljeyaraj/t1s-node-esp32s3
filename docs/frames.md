@@ -45,8 +45,8 @@ Sets what the ring shows.
 | 4 to 6 | The colour: red, green, blue, 0 to 255 each. Read only with `1` |
 
 The node puts the colour on the ring, then answers with a RING_STATE.
-The colour stays until the link next goes up or down, or a RING_SET with
-`0` asks for the link again. The ring scales the colour by the setting
+The colour stays until the next RING_SET. Black, `000000`, turns the
+ring off. The ring is dark from start-up until the first RING_SET. The ring scales the colour by the setting
 "Brightest channel value of the ring", as it does the link colours.
 
 A sender that follows a finger on a colour wheel should send only the

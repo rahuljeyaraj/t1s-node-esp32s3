@@ -130,25 +130,25 @@ another node on the bus must be the coordinator.
 ## What the pixels show
 
 At start-up the whole chain shows red, then green, then blue, as a
-self-test. Then the ring shows the link.
+self-test. Then the ring stays dark until a RING_SET lights it.
 
 | Ring | Meaning |
 |---|---|
-| Yellow | Link up |
-| Red | Link down |
-| Amber | The 10BASE-T1S interface did not start. The log says why |
+| Dark | No RING_SET yet, or a RING_SET with black |
 | The colour of a RING_SET | Another node on the bus set it (below) |
+| Yellow | Link up, after a RING_SET asked for the link |
+| Red | Link down, after a RING_SET asked for the link |
+| Amber | The 10BASE-T1S interface did not start. The log says why |
 
-A colour from a RING_SET stays until the link next goes up or down, or
-a RING_SET asks for the link again. The grid stays dark until the lanes
-run (below).
+What a RING_SET asks for stays until the next RING_SET. The grid stays
+dark until the lanes run (below).
 
 ## The ring's colour over UDP
 
 The node takes RING_SET and RING_GET messages on UDP port 50010 and
 answers each with a RING_STATE.
 [docs/frames.md](docs/frames.md) describes them. RING_SET sets the
-ring's colour, or puts the link colours back. RING_GET asks what the
+ring's colour, or shows the link colours. RING_GET asks what the
 ring shows. The touch screen app of
 [qnx-demo-app](https://github.com/rahuljeyaraj/qnx-demo-app) sends them
 from a colour wheel.
@@ -159,7 +159,7 @@ or later and nothing else.
 ```sh
 python tools/ring.py get          # what the ring shows
 python tools/ring.py set ff8800   # show orange
-python tools/ring.py link         # show the link again
+python tools/ring.py link         # show the link
 python tools/ring.py sweep        # go round the colour wheel, like a finger
 ```
 

@@ -21,7 +21,7 @@ The first release.
 - The node joins a 10BASE-T1S bus with PLCA, as a follower or as the
   coordinator, with a static IPv4 address, so other nodes can ping it.
 - The pixel chain shows red, green and blue at start-up as a self-test.
-  Then the ring shows the link: yellow when up, red when down, amber
+  Then the ring stays dark until a RING_SET lights it, or shows amber
   when the interface did not start.
 - Settings for the pins, the SPI clock, the chip select set-up time,
   the MAC and IPv4 addresses, PLCA, the pixel counts and the brightest
@@ -33,9 +33,10 @@ The first release.
   `start`. They take the node off the bus and back while it stays
   powered, for tests of what the other nodes see.
 - UDP messages for the ring's colour, described in `docs/frames.md`.
-  RING_SET shows a colour on the ring, or the link again, and RING_GET
-  asks what the ring shows. The node answers both with RING_STATE. The
-  colour stays until the link next changes. The grid is left alone.
+  RING_SET shows a colour on the ring, black for off, or the link:
+  yellow when up, red when down. RING_GET asks what the ring shows. The
+  node answers both with RING_STATE. What a RING_SET asks for stays
+  until the next one. The grid is left alone.
 - `tools/ring.py`, which sends the messages from any host on the bus,
   also as a steady stream like a finger on a colour wheel.
 - The grid shows the node's half of the lanes, which flow to and from
