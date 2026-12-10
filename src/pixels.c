@@ -27,11 +27,20 @@ static struct rgb frame[PIXELS_N];
 static SemaphoreHandle_t lock;
 static StaticSemaphore_t lock_mem;
 
-/* Scales one channel so that PIXELS_MAX becomes level. */
+/*
+ * Scales one channel so that PIXELS_MAX becomes level. A channel that is
+ * on stays at least 1, so a dim colour keeps its hue: at a low level the
+ * faded edge of a yellow wave would otherwise lose its green and show red.
+ */
 static uint32_t
 scale(uint8_t v, uint32_t level)
 {
-	return ((v * level + PIXELS_MAX / 2) / PIXELS_MAX);
+	uint32_t s;
+
+	s = (v * level + PIXELS_MAX / 2) / PIXELS_MAX;
+	if (s == 0 && v != 0)
+		s = 1;
+	return (s);
 }
 
 /*
