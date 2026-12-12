@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 The first release.
 
 ### Added
@@ -87,3 +89,6 @@ The first release.
   `music`. NVS stays where it was, so the node keeps its settings.
 - Host tests of the IEEE 1722 codec, the lanes, the grid layout and the
   music's packets, run by CI.
+
+[unreleased]: https://github.com/rahuljeyaraj/t1s-node-esp32s3/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/rahuljeyaraj/t1s-node-esp32s3/releases/tag/v0.1.0
